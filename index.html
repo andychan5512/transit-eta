@@ -1050,7 +1050,7 @@ html.theme-animating .tabbar *::before,html.theme-animating .tabbar *::after{
 .setting-row[aria-pressed="true"]:active .switch-knob{
   transform:translateX(.95rem)}
 .progress>i{transition:width .55s var(--spring-soft),background-color .48s ease}
-header.bar .pill:disabled,form .cta:disabled,.gps-btn:disabled{
+form .cta:disabled,.gps-btn:disabled{
   animation:pulseSoft 1.1s ease-in-out infinite}
 
 /* ---- page / tab / content transitions ---- */
@@ -2567,7 +2567,7 @@ function loadColorPref(){
   return COLOR_OPTIONS.indexOf(v)>0?v:"default";
 }
 var ROUTES_UPDATED_KEY="hkbus.routesUpdated.v1";
-var APP_VERSION="3.20";
+var APP_VERSION="3.21";
 function loadRoutesUpdated(){
   var v=lsGet(ROUTES_UPDATED_KEY);
   return (v&&v.at)?v:null;
@@ -7219,8 +7219,8 @@ function headerBarHtml(title,updatedAt,fetching,backLabel,extraHtml){
     (live?'<span class="updated" aria-live="polite"'+(updatedAt?' data-updated-at="'+updatedAt+'"':"")+'>'+
       (updatedAt?(T().updated+" "+hktClockSeconds.format(new Date(updatedAt))):T().checking)+"</span>":"")+
     '<span class="spacer"></span>'+
-    (live?'<button type="button" class="pill" data-action="refresh" aria-label="'+esc(T().refreshAria)+'"'+(fetching?" disabled":"")+">"+
-      (fetching?T().refreshing:T().refresh)+"</button>":"")+
+    (live?'<button type="button" class="pill" data-action="refresh" aria-label="'+esc(T().refreshAria)+'" aria-busy="'+!!fetching+'">'+
+      esc(T().refresh)+"</button>":"")+
     '<button type="button" class="pill gear-btn" data-action="open-settings" aria-label="'+
       esc(T().settingsAria)+'" aria-pressed="'+onSettings+'">'+gearIconHtml()+
       "<span>"+esc(T().settings)+"</span></button>"+
@@ -10107,9 +10107,18 @@ function macauAction(action,el){
   return false;
 }
 
+/* 3.21: renders morph in place (below), so elements survive an
+   auto-refresh; bind each control once or listeners would stack. */
+function bindOnce(el,type,handler){
+  if(!el)return;
+  var key="bound_"+type;
+  if(el.dataset&&el.dataset[key])return;
+  if(el.dataset)el.dataset[key]="1";
+  el.addEventListener(type,handler);
+}
 function bindMacauEvents(){
   var search=document.getElementById("mo-search");
-  if(search)search.addEventListener("input",function(){
+  if(search)bindOnce(search,"input",function(){
     state.macau.query=search.value;
     var box=document.getElementById("mo-suggestions");
     if(box){box.innerHTML=moSuggestionsHtml();return;}
@@ -10119,7 +10128,7 @@ function bindMacauEvents(){
   [["mo-journey-from","from"],["mo-journey-to","to"]].forEach(function(pair){
     var field=document.getElementById(pair[0]);
     if(!field)return;
-    field.addEventListener("input",function(){
+    bindOnce(field,"input",function(){
       var m=state.macau;
       if(pair[1]==="from"){m.jFromText=field.value;m.jFrom=null;m.jFromPlace=null;}
       else{m.jToText=field.value;m.jTo=null;m.jToPlace=null;}
@@ -10129,7 +10138,7 @@ function bindMacauEvents(){
       if(box)box.innerHTML=moJourneySuggestionsHtml(pair[1]);
       refreshMoJourneyResults();
     });
-    field.addEventListener("focus",function(){
+    bindOnce(field,"focus",function(){
       var box=document.getElementById(pair[0]+"-suggestions");
       if(box)box.innerHTML=moJourneySuggestionsHtml(pair[1]);
     });
@@ -10730,17 +10739,17 @@ function ukAction(action,el){
 }
 function bindUkEvents(){
   var search=document.getElementById("uk-search");
-  if(search)search.addEventListener("input",function(){
+  if(search)bindOnce(search,"input",function(){
     state.uk.query=search.value;scheduleUkSearch();});
   [["uk-journey-from","from"],["uk-journey-to","to"]].forEach(function(pair){
     var field=document.getElementById(pair[0]);if(!field)return;
-    field.addEventListener("input",function(){
+    bindOnce(field,"input",function(){
       var u=state.uk;
       if(pair[1]==="from"){u.jFromText=field.value;u.jFrom=null;}
       else{u.jToText=field.value;u.jTo=null;}
       u.jSelected=0;scheduleUkJourneySearch(pair[1]);
     });
-    field.addEventListener("focus",function(){
+    bindOnce(field,"focus",function(){
       var box=document.getElementById(pair[0]+"-suggestions");
       if(box)box.innerHTML=ukJourneySuggestionsHtml(pair[1]);});
   });
@@ -12000,6 +12009,111 @@ function updateSettingSelection(action,attr,value){
     });
 }
 
+/* 3.21: in-place DOM morph for same-view renders. Auto-refresh used
+   to replace #app innerHTML wholesale every 20s; iOS repainted the
+   whole page and it flashed/dimmed for a frame (Candy's video).
+   Now the new HTML is reconciled against the live DOM: element
+   identity, scroll, focus, caret and selection survive, and only
+   changed attributes/text (ETA minutes, clock, Updated) are
+   written. Navigation renders (motion.pending) still swap whole
+   so entrance animations play. */
+function morphKey(node){
+  if(!node||node.nodeType!==1)return null;
+  if(node.id)return "id:"+node.id;
+  var attrs=["data-eta-key","data-fav-key","data-key","data-stop-key"];
+  for(var i=0;i<attrs.length;i++){
+    var v=node.getAttribute(attrs[i]);
+    if(v)return attrs[i]+":"+v;
+  }
+  return null;
+}
+function morphAttrs(oldEl,newEl){
+  var i,name,value;
+  for(i=oldEl.attributes.length-1;i>=0;i--){
+    name=oldEl.attributes[i].name;
+    if(name.indexOf("data-bound-")===0)continue;
+    if(!newEl.hasAttribute(name)){
+      /* Keep live inline geometry the renderer does not own:
+         segmented thumb position, rubber-band transform. */
+      if(name==="style"&&(oldEl.classList.contains("seg-thumb")||
+         oldEl.tagName==="MAIN"))continue;
+      oldEl.removeAttribute(name);
+    }
+  }
+  for(i=0;i<newEl.attributes.length;i++){
+    name=newEl.attributes[i].name;
+    value=newEl.attributes[i].value;
+    if(oldEl.getAttribute(name)!==value)oldEl.setAttribute(name,value);
+  }
+  /* Form controls: keep the live value in sync without stealing
+     the caret from the field being typed in. */
+  if((oldEl.tagName==="INPUT"||oldEl.tagName==="TEXTAREA"||
+      oldEl.tagName==="SELECT")&&document.activeElement!==oldEl){
+    var nv=newEl.value;
+    if(nv!=null&&oldEl.value!==nv)oldEl.value=nv;
+  }
+}
+function morphNode(oldNode,newNode){
+  if(oldNode.nodeType!==newNode.nodeType||
+     (oldNode.nodeType===1&&oldNode.tagName!==newNode.tagName)){
+    oldNode.replaceWith(newNode);
+    return newNode;
+  }
+  if(oldNode.nodeType===3||oldNode.nodeType===8){
+    if(oldNode.data!==newNode.data)oldNode.data=newNode.data;
+    return oldNode;
+  }
+  if(oldNode.nodeType!==1)return oldNode;
+  /* Live map nodes own a canvas the template HTML does not have:
+     hand the slot back so sync*Map re-inserts the same map node. */
+  if((typeof journeyMap!=="undefined"&&oldNode===journeyMap.node)||
+     (typeof exitMap!=="undefined"&&oldNode===exitMap.node)){
+    oldNode.replaceWith(newNode);
+    return newNode;
+  }
+  morphAttrs(oldNode,newNode);
+  morphChildren(oldNode,newNode);
+  return oldNode;
+}
+function morphChildren(oldParent,newParent){
+  var oldKids=Array.prototype.slice.call(oldParent.childNodes);
+  var newKids=Array.prototype.slice.call(newParent.childNodes);
+  var byKey={},used=[];
+  oldKids.forEach(function(kid){
+    var key=morphKey(kid);
+    if(key&&!byKey[key])byKey[key]=kid;
+  });
+  newKids.forEach(function(newKid,index){
+    var key=morphKey(newKid);
+    var match=key?byKey[key]:null;
+    if(match&&used.indexOf(match)>=0)match=null;
+    if(!match){
+      var candidate=oldKids[index];
+      if(candidate&&used.indexOf(candidate)<0&&
+         candidate.nodeType===newKid.nodeType&&
+         (candidate.nodeType!==1||candidate.tagName===newKid.tagName)&&
+         morphKey(candidate)===key)match=candidate;
+    }
+    if(!match){
+      oldParent.insertBefore(newKid,oldParent.childNodes[index]||null);
+      used.push(newKid);
+      return;
+    }
+    used.push(match);
+    var current=oldParent.childNodes[index];
+    if(current!==match)oldParent.insertBefore(match,current||null);
+    morphNode(match,newKid);
+  });
+  oldKids.forEach(function(kid){
+    if(used.indexOf(kid)<0&&kid.parentNode===oldParent)
+      oldParent.removeChild(kid);
+  });
+}
+function morphAppHtml(app,html){
+  var tpl=document.createElement("template");
+  tpl.innerHTML=html;
+  morphChildren(app,tpl.content);
+}
 var scheduleRenderRaf=0;
 function scheduleRender(){
   if(scheduleRenderRaf)return;
@@ -12079,8 +12193,16 @@ function render(){
      animation, so it cannot flash. syncTabBar only nudges the
      bubble transform / selection when they actually changed. */
   var motionPrev=captureMotionPrev(app);
-  if(typeof resetRubberBounce==="function")resetRubberBounce();
-  app.innerHTML=html;
+  /* Same view, no entrance animation queued: morph in place so an
+     auto-refresh only rewrites changed ETA text and the page
+     cannot flash. Navigation/first paint swap whole as before. */
+  var morphInPlace=!motion.pending&&!motion.first&&app.childNodes.length>0;
+  if(morphInPlace){
+    morphAppHtml(app,html);
+  }else{
+    if(typeof resetRubberBounce==="function")resetRubberBounce();
+    app.innerHTML=html;
+  }
   /* Exactly one active view: the innerHTML swap already drops the
      old view, and any stray duplicate tab bar / sheet layer left
      outside #app (restore, bfcache) is swept so nothing ghosts
@@ -12725,7 +12847,7 @@ function bindViewEvents(){
   bindMacauEvents();bindUkEvents();
   var form=document.getElementById("search-form");
   if(form){
-    form.addEventListener("submit",function(event){
+    bindOnce(form,"submit",function(event){
       event.preventDefault();
       var input=document.getElementById("route-input");
       var stopInput=document.getElementById("stop-input");
@@ -12761,24 +12883,24 @@ function bindViewEvents(){
       /* As-you-type: filter the local route index on every keystroke
          and repaint only the suggestion list, so focus and the
          keyboard stay put. No network fetch per keystroke. */
-      input.addEventListener("input",function(){
+      bindOnce(input,"input",function(){
         state.searchRoute=input.value;
         state.searchFormError=false;
         ensureRouteIndex();
         if(!input.value.trim())refreshSuggestionBox();
         else scheduleSuggestionRefresh();
       });
-      input.addEventListener("focus",function(){
+      bindOnce(input,"focus",function(){
         ensureRouteIndex();
         refreshSuggestionBox();
       });
     }
     var stopInput=document.getElementById("stop-input");
-    if(stopInput)stopInput.addEventListener("input",function(){state.searchStop=stopInput.value;});
+    if(stopInput)bindOnce(stopInput,"input",function(){state.searchStop=stopInput.value;});
   }
   var stationSearch=document.getElementById("station-search");
   if(stationSearch){
-    stationSearch.addEventListener("input",function(){
+    bindOnce(stationSearch,"input",function(){
       state.mapQuery=stationSearch.value;
       var box=document.getElementById("station-search-results");
       var diagram=document.getElementById("map-diagram");
@@ -12793,7 +12915,7 @@ function bindViewEvents(){
   }
   var exitSearch=document.getElementById("exit-search");
   if(exitSearch&&state.station){
-    exitSearch.addEventListener("input",function(){
+    bindOnce(exitSearch,"input",function(){
       state.station.exitQuery=exitSearch.value;
       var box=document.getElementById("exit-rows");
       if(box)box.innerHTML=exitRowsHtml(state.station.id,exitSearch.value);
@@ -12801,7 +12923,7 @@ function bindViewEvents(){
   }
   var journeyForm=document.getElementById("journey-form");
   if(journeyForm){
-    journeyForm.addEventListener("submit",function(event){
+    bindOnce(journeyForm,"submit",function(event){
       event.preventDefault();
       runJourneySearch();
       render();
@@ -12811,20 +12933,20 @@ function bindViewEvents(){
     [["journey-from","from"],["journey-to","to"]].forEach(function(pair){
       var field=document.getElementById(pair[0]);
       if(!field)return;
-      field.addEventListener("input",function(){
+      bindOnce(field,"input",function(){
         var j=state.journey;
         if(pair[1]==="from"){j.fromText=field.value;j.from=null;}
         else{j.toText=field.value;j.to=null;}
         refreshPlaceSuggestions(pair[1]);
       });
-      field.addEventListener("focus",function(){
+      bindOnce(field,"focus",function(){
         refreshPlaceSuggestions(pair[1]);
       });
     });
   }
   var destSelect=document.getElementById("dest-select");
   if(destSelect){
-    destSelect.addEventListener("change",function(){
+    bindOnce(destSelect,"change",function(){
       var rp=state.routePage;
       rp.destStop=destSelect.value;rp.added=false;rp.addError="";
       loadRoutePageEtas(true);
