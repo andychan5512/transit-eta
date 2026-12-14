@@ -1273,6 +1273,8 @@ h1,h2,.hint,.notice,footer p{overflow-wrap:break-word}
 
 /* iOS-style rubber-band overscroll (JS drives transform only) */
 .rubber-inner{display:flow-root}
+html,body,#app,.recent-row,.favourite-row{overflow-anchor:none}
+.row-removing button{transition:none!important;transform:none!important;opacity:1!important}
 .rubber-active{will-change:transform}
 html,body{overscroll-behavior-y:contain}
 @media (prefers-reduced-motion:reduce){.rubber-active{will-change:auto}}
@@ -2565,7 +2567,7 @@ function loadColorPref(){
   return COLOR_OPTIONS.indexOf(v)>0?v:"default";
 }
 var ROUTES_UPDATED_KEY="hkbus.routesUpdated.v1";
-var APP_VERSION="3.18";
+var APP_VERSION="3.19";
 function loadRoutesUpdated(){
   var v=lsGet(ROUTES_UPDATED_KEY);
   return (v&&v.at)?v:null;
@@ -3981,21 +3983,9 @@ function toggleFavourite(button){
     saveFavouritesV2();syncFavouriteStars(item.key);syncFavouriteEntry();
     announceFavourite(L("已取消收藏","Removed from favourites","お気に入りを解除しました"));
     if(row){
-      var app=appEl(),top=app?app.scrollTop:0,y=window.scrollY||0;
-      var finish=function(){
-        if(row.parentNode)row.parentNode.removeChild(row);
+      collapseRowNoShake(row,function(){
         if(!list.length)refreshFavouritesBox();
-        if(app)app.scrollTop=top;
-        if(window.scrollY!==y)window.scrollTo(0,y);
-      };
-      if(reducedMotion()||!row.animate){finish();return;}
-      row.style.height=row.offsetHeight+"px";row.style.overflow="hidden";
-      row.style.pointerEvents="none";
-      var anim=row.animate([{height:row.offsetHeight+"px",opacity:1,marginBottom:"0px"},
-        {height:"0px",opacity:0,marginBottom:"-0.625rem"}],
-        {duration:300,easing:"cubic-bezier(.32,.72,0,1)"});
-      var done=false,complete=function(){if(!done){done=true;finish();}};
-      anim.onfinish=complete;anim.oncancel=complete;setTimeout(complete,420);
+      });
     }
     return;
   }
@@ -7536,56 +7526,136 @@ function refreshHomeRoutesBox(){
    jumping up and the next remove button having to be chased — it
    slides smoothly into the spot the last one occupied. No full
    re-render: the row node is removed from the DOM directly. */
+
+/* Delete-in-place without the one-frame shake (Candy video
+   2026-12-14): the old code disabled the row's buttons (opacity
+   flash), let scroll anchoring shift the page while the row
+   collapsed, then forced scrollTop back a frame later, and
+   refocused the next button after a touch tap — together that
+   read as the whole screen shaking once. This helper blurs a
+   touch-focused button instead of refocusing, never disables
+   buttons, stops any rubber-band transform, pins the scroller
+   synchronously in the same frame as removal (no rAF restore),
+   and animates the section height when the last row swaps to
+   the empty hint so content below glides instead of jumping.
+   overflow-anchor:none (CSS) stops the browser fighting us. */
+function collapseRowNoShake(row,onRemoved){
+  if(!row){if(onRemoved)onRemoved();return;}
+  if(row.dataset.removing)return;
+  row.dataset.removing="1";
+  var locked=document.documentElement.classList.contains("locked");
+  var scroller=locked?appEl():
+    (document.scrollingElement||document.documentElement);
+  var top=scroller?scroller.scrollTop:0;
+  var active=document.activeElement;
+  var hadFocus=!!(active&&row.contains(active));
+  var keyboardFocus=false;
+  try{keyboardFocus=hadFocus&&active.matches(":focus-visible");}
+  catch(e){}
+  if(hadFocus&&active.blur)active.blur();
+  if(typeof resetRubberBounce==="function")resetRubberBounce();
+  function pin(){
+    if(scroller&&Math.abs(scroller.scrollTop-top)>0.5)
+      scroller.scrollTop=top;
+  }
+  function finish(){
+    var parent=row.parentNode;
+    var container=row.closest?row.closest("section"):parent;
+    var hBefore=container?container.getBoundingClientRect().height:0;
+    if(parent)parent.removeChild(row);
+    if(onRemoved)onRemoved();
+    pin();
+    if(container&&document.contains(container)&&
+       !reducedMotion()&&container.animate){
+      var hAfter=container.getBoundingClientRect().height;
+      if(Math.abs(hAfter-hBefore)>1){
+        container.style.height=hBefore+"px";
+        container.style.overflow="hidden";
+        var a=container.animate(
+          [{height:hBefore+"px"},{height:hAfter+"px"}],
+          {duration:240,easing:"cubic-bezier(.32,.72,0,1)",
+           fill:"forwards"});
+        var clear=function(){
+          container.style.height="";container.style.overflow="";
+          pin();
+        };
+        a.onfinish=clear;a.oncancel=clear;
+        setTimeout(clear,360);
+      }
+    }
+    if(keyboardFocus&&parent){
+      var next=parent.querySelector(
+        ".recent-remove,.fav-star,button");
+      if(next&&next.focus)next.focus({preventScroll:true});
+      pin();
+    }
+  }
+  if(reducedMotion()||!row.animate){finish();return;}
+  var h=row.getBoundingClientRect().height;
+  row.classList.add("row-removing");
+  row.style.height=h+"px";
+  row.style.minHeight="0";
+  row.style.overflow="hidden";
+  row.style.pointerEvents="none";
+  row.style.willChange="height,opacity";
+  var anim=row.animate(
+    [{height:h+"px",opacity:1,marginBottom:"0px"},
+     {height:"0px",opacity:0,marginBottom:"-0.625rem"}],
+    {duration:260,easing:"cubic-bezier(.32,.72,0,1)",
+     fill:"forwards"});
+  var done=false;
+  function complete(){if(!done){done=true;finish();}}
+  anim.onfinish=complete;
+  anim.oncancel=complete;
+  setTimeout(complete,380);
+}
+/* Clear-all: swap to the empty hint while animating the section
+   height, scroll pinned, no shake. */
+function clearSectionNoShake(wrap,refreshFn){
+  if(!wrap){refreshFn();return;}
+  var locked=document.documentElement.classList.contains("locked");
+  var scroller=locked?appEl():
+    (document.scrollingElement||document.documentElement);
+  var top=scroller?scroller.scrollTop:0;
+  var active=document.activeElement;
+  if(active&&wrap.contains(active)&&active.blur)active.blur();
+  if(typeof resetRubberBounce==="function")resetRubberBounce();
+  function pin(){
+    if(scroller&&Math.abs(scroller.scrollTop-top)>0.5)
+      scroller.scrollTop=top;
+  }
+  var hBefore=wrap.getBoundingClientRect().height;
+  refreshFn();
+  pin();
+  if(reducedMotion()||!wrap.animate)return;
+  var hAfter=wrap.getBoundingClientRect().height;
+  if(Math.abs(hAfter-hBefore)<=1)return;
+  wrap.style.height=hBefore+"px";
+  wrap.style.overflow="hidden";
+  var a=wrap.animate(
+    [{height:hBefore+"px",opacity:.35},
+     {height:hAfter+"px",opacity:1}],
+    {duration:280,easing:"cubic-bezier(.32,.72,0,1)",
+     fill:"forwards"});
+  var clear=function(){
+    wrap.style.height="";wrap.style.overflow="";pin();
+  };
+  a.onfinish=clear;a.oncancel=clear;
+  setTimeout(clear,400);
+}
+
 function removeRecentInPlace(button){
   var row=button.closest?button.closest(".recent-row"):null;
   var operator=button.getAttribute("data-operator");
   var route=button.getAttribute("data-route");
   if(row&&row.dataset.removing)return;
-  var app=appEl();
-  var scrollTop=app?app.scrollTop:0;
-  var scrollY=window.scrollY||0;
-  var hadFocus=row&&row.contains(document.activeElement);
   state.recents=state.recents.filter(function(r){
     return !(r.operator===operator&&r.route===route);
   });
   lsSet(RECENT_KEY,state.recents);
-  function restoreScroll(){
-    if(app)app.scrollTop=scrollTop;
-    if(window.scrollY!==scrollY)window.scrollTo(0,scrollY);
-  }
-  function finish(){
-    if(row&&row.parentNode)row.parentNode.removeChild(row);
-    if(!state.recents.length){
-      /* Last one gone: the section becomes the search hint, swapped
-         in at the same scroll position instead of a page jump. */
-      refreshHomeRoutesBox();
-    }
-    restoreScroll();
-    if(window.requestAnimationFrame)requestAnimationFrame(restoreScroll);
-    if(hadFocus){
-      var next=document.querySelector(
-        "#home-routes-wrap .recent-remove")||
-        document.querySelector("#home-routes-wrap .suggestion");
-      if(next&&next.focus)next.focus({preventScroll:true});
-      restoreScroll();
-    }
-  }
-  if(!row||reducedMotion()||!row.animate){finish();return;}
-  row.dataset.removing="1";
-  row.querySelectorAll("button").forEach(function(b){b.disabled=true;});
-  var height=row.offsetHeight;
-  row.style.height=height+"px";
-  row.style.overflow="hidden";
-  row.style.pointerEvents="none";
-  var anim=row.animate([
-    {height:height+"px",opacity:1,marginBottom:"0px"},
-    {height:"0px",opacity:0,marginBottom:"-0.625rem"}
-  ],{duration:300,easing:"cubic-bezier(.32,.72,0,1)"});
-  var done=false;
-  function complete(){if(!done){done=true;finish();}}
-  anim.onfinish=complete;
-  anim.oncancel=complete;
-  setTimeout(complete,420);
+  collapseRowNoShake(row,function(){
+    if(!state.recents.length)refreshHomeRoutesBox();
+  });
 }
 /* ---------- station identity: merged stops across operators ----------
    The baked network lists the same physical station under several
@@ -9314,33 +9384,12 @@ function removeMoRecentInPlace(button){
   var m=state.macau,route=button.getAttribute("data-route");
   var row=button.closest?button.closest(".recent-row"):null;
   if(row&&row.dataset.removing)return;
-  var app=appEl(),scrollTop=app?app.scrollTop:0,scrollY=window.scrollY||0;
-  var hadFocus=row&&row.contains(document.activeElement);
   m.recents=m.recents.filter(function(x){return x!==route;});
   delete m.recentLive[route];
   lsSet("hkbus.macauRecents.v1",m.recents);
-  function restore(){if(app)app.scrollTop=scrollTop;if(window.scrollY!==scrollY)window.scrollTo(0,scrollY);}
-  function finish(){
-    if(row&&row.parentNode)row.parentNode.removeChild(row);
+  collapseRowNoShake(row,function(){
     if(!m.recents.length)refreshMoRecentsBox();
-    restore();if(window.requestAnimationFrame)requestAnimationFrame(restore);
-    if(hadFocus){
-      var next=document.querySelector("#mo-recents-wrap .recent-remove")||
-        document.querySelector("#mo-recents-wrap .suggestion");
-      if(next&&next.focus)next.focus({preventScroll:true});
-      restore();
-    }
-  }
-  if(!row||reducedMotion()||!row.animate){finish();return;}
-  row.dataset.removing="1";
-  row.querySelectorAll("button").forEach(function(b){b.disabled=true;});
-  var height=row.offsetHeight;
-  row.style.height=height+"px";row.style.overflow="hidden";row.style.pointerEvents="none";
-  var anim=row.animate([{height:height+"px",opacity:1,marginBottom:"0px"},
-    {height:"0px",opacity:0,marginBottom:"-0.625rem"}],
-    {duration:300,easing:"cubic-bezier(.32,.72,0,1)"});
-  var done=false;function complete(){if(!done){done=true;finish();}}
-  anim.onfinish=complete;anim.oncancel=complete;setTimeout(complete,420);
+  });
 }
 function moNearbyInnerHtml(){
   var m=state.macau,t=T(),body="";
@@ -9954,7 +10003,8 @@ function macauAction(action,el){
   if(action==="mo-remove-recent"){removeMoRecentInPlace(el);return true;}
   if(action==="mo-clear-recents"){
     m.recents=[];m.recentLive={};lsSet("hkbus.macauRecents.v1",m.recents);
-    refreshMoRecentsBox();return true;
+    clearSectionNoShake(document.getElementById("mo-recents-wrap"),
+      refreshMoRecentsBox);return true;
   }
   if(action==="mo-lrt-line"){m.lrtLine=el.getAttribute("data-line");render();return true;}
   if(action==="mo-lrt-station"){m.lrtStation=el.getAttribute("data-code");render();return true;}
@@ -10107,20 +10157,10 @@ function removeUkRecentInPlace(button){
   var u=state.uk,index=Number(button.getAttribute("data-index"));
   var row=button.closest?button.closest(".recent-row"):null;
   if(row&&row.dataset.removing)return;
-  var app=appEl(),scrollTop=app?app.scrollTop:0,scrollY=window.scrollY||0;
   u.recents.splice(index,1);lsSet("hkbus.ukRecents.v1",u.recents);
-  function restore(){if(app)app.scrollTop=scrollTop;if(window.scrollY!==scrollY)window.scrollTo(0,scrollY);}
-  function finish(){if(row&&row.parentNode)row.parentNode.removeChild(row);
-    if(!u.recents.length)refreshUkRecentsBox();restore();
-    if(window.requestAnimationFrame)requestAnimationFrame(restore);}
-  if(!row||reducedMotion()||!row.animate){finish();return;}
-  row.dataset.removing="1";row.querySelectorAll("button").forEach(function(b){b.disabled=true;});
-  var h=row.offsetHeight;row.style.height=h+"px";row.style.overflow="hidden";
-  var anim=row.animate([{height:h+"px",opacity:1,marginBottom:"0px"},
-    {height:"0px",opacity:0,marginBottom:"-0.625rem"}],
-    {duration:300,easing:"cubic-bezier(.32,.72,0,1)"});
-  var done=false;function complete(){if(!done){done=true;finish();}}
-  anim.onfinish=complete;anim.oncancel=complete;setTimeout(complete,420);
+  collapseRowNoShake(row,function(){
+    if(!u.recents.length)refreshUkRecentsBox();
+  });
 }
 function ukSearchHtml(){
   var u=state.uk;
@@ -10605,7 +10645,8 @@ function ukAction(action,el){
     return true;}
   if(action==="uk-remove-recent"){removeUkRecentInPlace(el);return true;}
   if(action==="uk-clear-recents"){u.recents=[];lsSet("hkbus.ukRecents.v1",u.recents);
-    refreshUkRecentsBox();return true;}
+    clearSectionNoShake(document.getElementById("uk-recents-wrap"),
+      refreshUkRecentsBox);return true;}
   if(action==="uk-gps"){locateUkNearby();return true;}
   if(action==="uk-line-stop"){
     u.selectedStop={id:el.getAttribute("data-id"),name:el.getAttribute("data-name")};
@@ -13029,14 +13070,10 @@ document.addEventListener("click",function(event){
     removeRecentInPlace(el);
   }
   else if(action==="clear-recents"){
-    var appBox=appEl();
-    var keepTop=appBox?appBox.scrollTop:0;
-    var keepY=window.scrollY||0;
     state.recents=[];
     lsSet(RECENT_KEY,state.recents);
-    refreshHomeRoutesBox();
-    if(appBox)appBox.scrollTop=keepTop;
-    if(window.scrollY!==keepY)window.scrollTo(0,keepY);
+    clearSectionNoShake(document.getElementById("home-routes-wrap"),
+      refreshHomeRoutesBox);
   }
   else if(action==="open-nearby-route"){
     var nbOperator=el.getAttribute("data-operator");
