@@ -2567,7 +2567,7 @@ function loadColorPref(){
   return COLOR_OPTIONS.indexOf(v)>0?v:"default";
 }
 var ROUTES_UPDATED_KEY="hkbus.routesUpdated.v1";
-var APP_VERSION="3.19";
+var APP_VERSION="3.20";
 function loadRoutesUpdated(){
   var v=lsGet(ROUTES_UPDATED_KEY);
   return (v&&v.at)?v:null;
@@ -3612,6 +3612,43 @@ function etaReading(etaIso,now){
                  :(rest>0?(hours+"小時"+rest+"分後"):(hours+"小時後")));
   return {big:clock,unit:"",sub:sub};
 }
+function etaTickAttrs(iso,part){
+  return ' data-eta-iso="'+esc(iso)+'" data-eta-part="'+part+'"';
+}
+function updateEtaTickDom(){
+  var now=Date.now();nowTick=now;
+  document.querySelectorAll("[data-eta-iso]").forEach(function(el){
+    var iso=el.getAttribute("data-eta-iso"),part=el.getAttribute("data-eta-part");
+    if(!iso||!part)return;
+    var r=etaReading(iso,now),txt=null;
+    if(part==="big")txt=r.big;
+    else if(part==="unit")txt=r.unit;
+    else if(part==="sub")txt=r.sub;
+    else if(part==="bigunit")txt=r.big+(r.unit?" "+r.unit:"");
+    else if(part==="bigunit-clock")txt=r.big+(r.unit?" "+r.unit:"")+" \u00b7 "+r.sub;
+    else if(part==="then")txt=T().then+" "+r.big+r.unit;
+    else if(part==="rest")txt=r.big+(r.unit?" "+r.unit:"")+" ("+r.sub+")";
+    if(txt!==null&&el.textContent!==txt)el.textContent=txt;
+    if(part==="big"||part==="bigunit"||part==="bigunit-clock")
+      el.classList.toggle("is-word",!!r.word);
+  });
+  document.querySelectorAll("[data-uk-eta-iso]").forEach(function(el){
+    var iso=el.getAttribute("data-uk-eta-iso");if(!iso)return;
+    var txt=ukMins((Date.parse(iso)-now)/1000);
+    var clockEl=el.querySelector(".suggestion-sub");
+    var first=el.firstChild;
+    if(first&&first.nodeType===3&&first.nodeValue!==txt)first.nodeValue=txt;
+    else if(!clockEl&&el.textContent!==txt)el.textContent=txt;
+  });
+  document.querySelectorAll("[data-updated-at]").forEach(function(el){
+    var at=Number(el.getAttribute("data-updated-at"));if(!at)return;
+    var age=Math.max(0,Math.round((now-at)/1000));
+    var ageTxt=age<2?L("\u525b\u525b\u66f4\u65b0","just now","\u305f\u3063\u305f\u4eca\u66f4\u65b0")
+      :L(age+" \u79d2\u524d\u66f4\u65b0",age+"s ago",age+"\u79d2\u524d\u306b\u66f4\u65b0");
+    var txt=T().updated+" "+hktClockSeconds.format(new Date(at))+" \u00b7 "+ageTxt;
+    if(el.textContent!==txt)el.textContent=txt;
+  });
+}
 function mapChunked(items,size,fn){
   var out=[],i=0;
   function next(){
@@ -4210,6 +4247,8 @@ function loadOneFavouriteEta(item){
 }
 var favEtaLoading=false;
 function loadFavouriteEtas(force){
+  if(state.view.name!=="favourites"&&!document.querySelector("[data-fav-eta]"))
+    return Promise.resolve();
   var list=favList(state.region).slice(0,20);
   if(!list.length||favEtaLoading)return Promise.resolve();
   var now=Date.now();
@@ -5655,7 +5694,15 @@ try{
 if(state.region==="macau")state.view={name:"macau-home"};
 if(state.region==="uk")state.view={name:"uk-home"};
 var nowTick=Date.now();
-setInterval(function(){if(document.visibilityState==="hidden")return;nowTick=Date.now();renderDynamicTimes();},15000);
+/* 3.20: ETA minutes tick every second in place (no full re-render,
+   no shake), and a watchdog guarantees live data is refetched at
+   least every ~20s while visible even if a timer was throttled. */
+setInterval(function(){
+  if(document.visibilityState==="hidden")return;
+  nowTick=Date.now();
+  if(typeof updateEtaTickDom==="function")updateEtaTickDom();
+  if(typeof autoRefreshWatchdog==="function")autoRefreshWatchdog();
+},1000);
 
 function appEl(){return document.getElementById("app");}
 
@@ -7107,10 +7154,11 @@ function groupLineHtml(group){
   var right;
   if(first){
     var r=etaReading(first.eta,nowTick);
-    var sub=r.sub;
-    if(second){var r2=etaReading(second.eta,nowTick);sub+=" · "+T().then+" "+r2.big+r2.unit;}
-    right='<p class="led big-eta'+(r.word?" is-word":"")+'" style="margin:0">'+esc(r.big)+'<span class="unit">'+esc(r.unit)+'</span></p>'+
-          '<p class="led sub-eta" style="margin:0">'+esc(sub)+"</p>";
+    var sub='<span'+etaTickAttrs(first.eta,"sub")+'>'+esc(r.sub)+'</span>';
+    if(second){var r2=etaReading(second.eta,nowTick);
+      sub+=' · <span'+etaTickAttrs(second.eta,"then")+'>'+esc(T().then+" "+r2.big+r2.unit)+'</span>';}
+    right='<p class="led big-eta'+(r.word?" is-word":"")+'" style="margin:0"><span'+etaTickAttrs(first.eta,"big")+'>'+esc(r.big)+'</span><span class="unit"'+etaTickAttrs(first.eta,"unit")+'>'+esc(r.unit)+'</span></p>'+
+          '<p class="led sub-eta" style="margin:0">'+sub+"</p>";
   }else{
     right='<p class="no-eta" style="margin:0">'+esc(T().noPrediction)+"</p>";
   }
@@ -7143,8 +7191,8 @@ function etaBlockHtml(group,statusNote){
   }else{
     body='<ul class="eta-list">'+group.etas.map(function(eta){
       var r=etaReading(eta.eta,nowTick);
-      return '<li><span class="led big'+(r.word?" is-word":"")+'">'+esc(r.big)+'<span class="unit">'+esc(r.unit)+'</span></span>'+
-        '<span class="led clock">'+esc(r.sub)+
+      return '<li><span class="led big'+(r.word?" is-word":"")+'"><span'+etaTickAttrs(eta.eta,"big")+'>'+esc(r.big)+'</span><span class="unit"'+etaTickAttrs(eta.eta,"unit")+'>'+esc(r.unit)+'</span></span>'+
+        '<span class="led clock"><span'+etaTickAttrs(eta.eta,"sub")+'>'+esc(r.sub)+'</span>'+
         (cleanRemark(eta.remark)?'<span class="remark">'+esc(cleanRemark(eta.remark))+"</span>":"")+"</span></li>";
     }).join("")+"</ul>";
   }
@@ -7168,7 +7216,7 @@ function headerBarHtml(title,updatedAt,fetching,backLabel,extraHtml){
     (backLabel?'<button type="button" class="pill" data-action="back" aria-label="'+esc(T().backAria)+'">'+esc(backLabel)+"</button>":"")+
     (extraHtml||"")+
     (title?"<h1>"+esc(title)+"</h1>":"")+
-    (live?'<span class="updated" aria-live="polite">'+
+    (live?'<span class="updated" aria-live="polite"'+(updatedAt?' data-updated-at="'+updatedAt+'"':"")+'>'+
       (updatedAt?(T().updated+" "+hktClockSeconds.format(new Date(updatedAt))):T().checking)+"</span>":"")+
     '<span class="spacer"></span>'+
     (live?'<button type="button" class="pill" data-action="refresh" aria-label="'+esc(T().refreshAria)+'"'+(fetching?" disabled":"")+">"+
@@ -7876,13 +7924,12 @@ function stopStationBodyHtml(){
       if(line.eta){
         var r=etaReading(line.eta,nowTick);
         var next=line.etas&&line.etas[1]
-          ?'<span class="station-next">'+esc(t.then)+" "+
-            esc(etaReading(line.etas[1],nowTick).big)+
-            (etaReading(line.etas[1],nowTick).unit?" "+esc(etaReading(line.etas[1],nowTick).unit):"")+
+          ?'<span class="station-next"'+etaTickAttrs(line.etas[1],"then")+'>'+esc(t.then+" "+
+            etaReading(line.etas[1],nowTick).big+etaReading(line.etas[1],nowTick).unit)+
             "</span>":"";
-        etaHtml='<span class="station-eta"><span class="led station-eta-big'+(r.word?" is-word":"")+'">'+
-          esc(r.big)+(r.unit?'<span class="unit"> '+esc(r.unit)+"</span>":"")+
-          '</span><span class="station-eta-clock">'+esc(r.sub)+"</span>"+next+"</span>";
+        etaHtml='<span class="station-eta"><span class="led station-eta-big'+(r.word?" is-word":"")+'"'+etaTickAttrs(line.eta,"bigunit")+'>'+
+          esc(r.big)+(r.unit?" "+esc(r.unit):"")+
+          '</span><span class="station-eta-clock"'+etaTickAttrs(line.eta,"sub")+'>'+esc(r.sub)+"</span>"+next+"</span>";
       }else if(line.etaState==="checking"){
         etaHtml='<span class="station-eta none">'+esc(t.checkingCard)+"</span>";
       }else{
@@ -8237,7 +8284,7 @@ function homeNearbyInnerHtml(){
           var etaHtml;
           if(line.eta){
             var r=etaReading(line.eta,nowTick);
-            etaHtml='<span class="line-eta'+(r.word?" is-word":"")+'">'+esc(r.big)+
+            etaHtml='<span class="line-eta'+(r.word?" is-word":"")+'"'+etaTickAttrs(line.eta,"bigunit-clock")+'>'+esc(r.big)+
               (r.unit?" "+esc(r.unit):"")+" · "+esc(r.sub)+"</span>";
           }else if(line.etaState==="checking"){
             etaHtml='<span class="line-eta checking">'+esc(t.checkingCard)+"</span>";
@@ -9105,14 +9152,14 @@ function routePageHtml(){
   if(rp.groups&&rp.groups.length&&rp.groups[0].etas.length){
     var firstEta=rp.groups[0].etas[0],secondEta=rp.groups[0].etas[1];
     var reading=etaReading(firstEta.eta,nowTick);
-    var barSub=reading.sub;
+    var barSub='<span'+etaTickAttrs(firstEta.eta,"sub")+'>'+esc(reading.sub)+'</span>';
     if(secondEta){
       var reading2=etaReading(secondEta.eta,nowTick);
-      barSub+=" · "+t.then+" "+reading2.big+reading2.unit;
+      barSub+=' · <span'+etaTickAttrs(secondEta.eta,"then")+'>'+esc(t.then+" "+reading2.big+reading2.unit)+'</span>';
     }
-    barTimes='<p class="led big'+(reading.word?" is-word":"")+'" style="margin:0">'+esc(reading.big)+
-      '<span class="unit">'+esc(reading.unit)+"</span></p>"+
-      '<p class="led sub" style="margin:0">'+esc(barSub)+"</p>";
+    barTimes='<p class="led big'+(reading.word?" is-word":"")+'" style="margin:0"><span'+etaTickAttrs(firstEta.eta,"big")+'>'+esc(reading.big)+'</span>'+
+      '<span class="unit"'+etaTickAttrs(firstEta.eta,"unit")+'>'+esc(reading.unit)+"</span></p>"+
+      '<p class="led sub" style="margin:0">'+barSub+"</p>";
   }else if(rp.fetching&&!rp.groups){
     barTimes='<p class="big" style="margin:0;font-size:1.125rem;color:var(--dim)">'+esc(t.checking)+"</p>";
   }else if(rp.error&&!(rp.groups&&rp.groups.length)){
@@ -10394,13 +10441,13 @@ function ukArrivalsHtml(arrivals){
       '<span style="min-width:0;flex:1"><span class="card-title" style="display:block">'+
       esc(a.destinationName||a.towards||"")+'</span><span class="card-sub" style="display:block">'+
       esc([a.platformName,a.currentLocation].filter(Boolean).join(" · "))+'</span></span>'+
-      '<strong style="white-space:nowrap">'+esc(ukMins(a.timeToStation))+
+      '<strong style="white-space:nowrap"'+(a.expectedArrival?' data-uk-eta-iso="'+esc(a.expectedArrival)+'"':"")+'>'+esc(ukMins(a.timeToStation))+
       (a.expectedArrival?'<span class="suggestion-sub" style="display:block;text-align:right">'+
         esc(ukClock(a.expectedArrival))+'</span>':"")+'</strong></div></article>';
   }).join("")+'</div>';
 }
 function loadUkLineArrivals(stopId){
-  var u=state.uk;u.lineArrivals=null;render();
+  var u=state.uk;if(!u.lineArrivals)render();
   return ukFetch("/Line/"+encodeURIComponent(u.line.id)+"/Arrivals/"+encodeURIComponent(stopId))
     .then(function(data){u.lineArrivals=Array.isArray(data)?data:[];u.updatedAt=Date.now();})
     .catch(function(){u.lineArrivals=[];})
@@ -11300,9 +11347,9 @@ function openStation(kind,id,opts){
 }
 function stationEtaHtml(etaIso){
   var r=etaReading(etaIso,nowTick);
-  return '<p class="led big-eta'+(r.word?" is-word":"")+'" style="margin:0">'+esc(r.big)+
-    (r.unit?'<span class="unit">'+esc(r.unit)+"</span>":"")+"</p>"+
-    '<p class="led sub-eta" style="margin:0">'+esc(r.sub)+"</p>";
+  return '<p class="led big-eta'+(r.word?" is-word":"")+'" style="margin:0"><span'+etaTickAttrs(etaIso,"big")+'>'+esc(r.big)+'</span>'+
+    '<span class="unit"'+etaTickAttrs(etaIso,"unit")+'>'+esc(r.unit)+"</span></p>"+
+    '<p class="led sub-eta" style="margin:0"><span'+etaTickAttrs(etaIso,"sub")+'>'+esc(r.sub)+"</span></p>";
 }
 function stationHtml(){
   var t=T();
@@ -11362,17 +11409,17 @@ function stationHtml(){
             var first=g.etas[0],rest=g.etas.slice(1,4);
             var sub=rest.map(function(eta){
               var r=etaReading(eta,nowTick);
-              return r.big+(r.unit?" "+r.unit:"")+" ("+r.sub+")";
+              return '<span'+etaTickAttrs(eta,"rest")+'>'+esc(r.big+(r.unit?" "+r.unit:"")+" ("+r.sub+")")+'</span>';
             }).join(" · ");
             var rowFare=mtrFare(st.id,g.destCode);
-            if(rowFare)sub=(sub?t.then+" "+sub+" · ":"")+fareText(rowFare,false);
+            if(rowFare)sub=(sub?esc(t.then)+" "+sub+" · ":"")+esc(fareText(rowFare,false));
             var svcLine=svcSummaryText({operator:"mtr",route:l.line,
               destTc:mtrStationNamePair(g.destCode).tc,code:st.id});
-            if(svcLine)sub=(sub?sub+" · ":"")+svcLine;
+            if(svcLine)sub=(sub?sub+" · ":"")+esc(svcLine);
             return '<div class="station-row"><div style="min-width:0">'+
               '<p class="dest-name" style="margin:0">'+esc(t.to(mtrStationName(g.destCode)))+
               (g.platform?'<span class="note">'+esc(t.platform(g.platform))+"</span>":"")+"</p>"+
-              (sub?'<p class="row-sub led" style="margin:0">'+esc(sub)+"</p>":"")+"</div>"+
+              (sub?'<p class="row-sub led" style="margin:0">'+sub+"</p>":"")+"</div>"+
               '<div class="row-eta">'+(first?stationEtaHtml(first):"")+"</div></div>";
           }).join("")+"</section>";
       }).join("");
@@ -12088,17 +12135,10 @@ function render(){
     }
   }
 }
-/* Re-render only for the minute tick, without stealing input focus. */
-function renderDynamicTimes(){
-  var active=document.activeElement;
-  if(active&&(active.id==="route-input"||active.id==="stop-input"||active.id==="dest-select"||active.id==="station-search"||active.id==="journey-from"||active.id==="journey-to"||active.id==="exit-search"||active.id==="mo-search"||
-    active.id==="mo-journey-from"||active.id==="mo-journey-to"||active.id==="uk-search"||
-    active.id==="uk-journey-from"||active.id==="uk-journey-to"))return;
-  if(state.view.name==="journey"||state.view.name==="uk-journey")return;
-  if(state.mapQuery&&document.getElementById("station-search"))return;
-  if(state.view.name==="home"&&(state.searchRoute||state.searchStop)&&document.getElementById("route-input"))return;
-  render();
-}
+/* Minute tick is in-place text only now: full re-renders on a timer
+   could shake the page or steal focus, and a focused destination
+   <select> used to block the tick entirely. */
+function renderDynamicTimes(){updateEtaTickDom();}
 
 /* ---------- navigation ---------- */
 function scrollToTop(smooth){
@@ -12565,7 +12605,7 @@ function openRoutePage(target,restoreSel){
 
 function loadRoutePageEtas(rerender){
   var rp=state.routePage;
-  if(!rp)return Promise.resolve();
+  if(!rp||rp.inflight)return rp&&rp.inflight?rp.inflight:Promise.resolve();
   if(!rp.statik){
     openRoutePage(rp.target,{dirIndex:rp.dirIndex,
       boardingIndex:rp.boardingIndex,destStop:rp.destStop,noNavigate:true});
@@ -12592,34 +12632,37 @@ function loadRoutePageEtas(rerender){
   var job={direction:direction,dirIndex:rp.dirIndex,stop:stop,destStopName:destDisplay,
     destStopTc:destStopTc,destStopEn:destStopEn,
     boardingIndex:boardingIndex,destIndex:destIdx};
-  return etaForJobs(rp.statik,[job]).then(function(live){
-    rp.fetching=false;rp.updatedAt=Date.now();
+  rp.inflight=etaForJobs(rp.statik,[job]).then(function(live){
+    rp.fetching=false;rp.updatedAt=Date.now();nowTick=Date.now();
     rp.groups=live.groups;rp.statusNote=live.statusNote;rp.error="";
     if(state.view.name==="route")render();
   }).catch(function(){
-    rp.fetching=false;rp.updatedAt=Date.now();
-    rp.error=T().operatorEtaError(operatorLabelOf(rp.target.operator,rp.target.operatorLabel));
+    rp.fetching=false;
+    if(!rp.groups)rp.error=T().operatorEtaError(operatorLabelOf(rp.target.operator,rp.target.operatorLabel));
     if(state.view.name==="route")render();
-  });
+  }).then(function(){rp.inflight=null;});
+  return rp.inflight;
 }
 
-function refreshCurrent(){
-  if(typeof glassTab!=="undefined"&&glassTab.pressing){
-    return Promise.resolve();
-  }
-  if(state.view.name==="favourites"){loadFavouriteEtas();return Promise.resolve();}
+function refreshCurrent(force){
+  /* Data refetch must never be blocked by a tab-bar press: render()
+     already defers the DOM swap while pressing, so fetching here is
+     safe and the fresh times appear on release. */
+  if(state.view.name==="favourites")return loadFavouriteEtas(true);
   if(state.view.name==="uk-line")return state.uk.selectedStop?
     loadUkLineArrivals(state.uk.selectedStop.id):loadUkLine();
   if(state.view.name==="uk-stop")return loadUkStop();
   if(state.view.name==="uk-rail")return loadUkStatus();
-  if(state.view.name==="uk-home"){loadFavouriteEtas();return Promise.resolve();}
+  if(state.view.name==="uk-home")return loadFavouriteEtas(true);
   if(state.view.name.indexOf("uk-")===0)return Promise.resolve();
   if(state.view.name==="macau-route")return loadMacauLive();
   if(state.view.name==="macau-station")return loadMacauStation();
   if(state.view.name==="macau-home"){
-    loadFavouriteEtas();loadMoRecentEtas();if(state.macau.nearby)loadMoNearbyEtas();
-    return Promise.resolve();
+    if(state.macau.nearby)loadMoNearbyEtas();
+    return Promise.all([loadFavouriteEtas(true),loadMoRecentEtas()]);
   }
+  if(state.view.name==="macau-stations"||state.view.name==="macau-lrt"||
+     state.view.name==="macau-journey")return loadFavouriteEtas(true);
   if(state.view.name.indexOf("macau-")===0)return Promise.resolve();
   if(state.view.name==="detail")return loadDetail(true);
   if(state.view.name==="route")return loadRoutePageEtas(true);
@@ -12627,18 +12670,55 @@ function refreshCurrent(){
   if(state.view.name==="stop-station")return loadStopStationEtas();
   if(state.view.name==="lrt"||state.view.name==="mtr"||state.view.name==="journey"||
      state.view.name==="settings")return Promise.resolve();
-  var jobs=[loadBoard()];
+  var jobs=[loadBoard(),loadFavouriteEtas(true)];
   if(state.homeNearby.items)jobs.push(loadHomeNearbyEtas());
   if(state.searchSubmitted!==null)jobs.push(loadSearch());
   return Promise.all(jobs);
 }
-setInterval(function(){
-  if(document.visibilityState==="hidden")return;
-  refreshCurrent();
-},30000);
+/* 3.20 auto-refetch scheduler: live ETAs refetch every 20s while
+   visible without tapping Refresh. A timeout chain plus the 1s
+   watchdog (autoRefreshWatchdog) means a throttled/lost timer can
+   no longer leave stale times on screen; returning to the app
+   refetches immediately. In-flight refreshes are deduped. */
+var AUTO_REFRESH_MS=20000;
+var lastAutoRefreshAt=Date.now(),autoRefreshInFlight=null,autoRefreshTimer=0;
+function scheduleAutoRefresh(delay){
+  if(autoRefreshTimer)clearTimeout(autoRefreshTimer);
+  autoRefreshTimer=setTimeout(function(){
+    autoRefreshTimer=0;runAutoRefresh(false);
+  },delay==null?AUTO_REFRESH_MS:delay);
+}
+function runAutoRefresh(immediate){
+  if(document.visibilityState==="hidden"){scheduleAutoRefresh(5000);return Promise.resolve();}
+  if(autoRefreshInFlight)return autoRefreshInFlight;
+  lastAutoRefreshAt=Date.now();
+  var p;
+  try{p=Promise.resolve(refreshCurrent(true));}
+  catch(e){p=Promise.resolve();}
+  autoRefreshInFlight=p.then(function(){},function(){})
+    .then(function(){
+      autoRefreshInFlight=null;nowTick=Date.now();
+      if(typeof updateEtaTickDom==="function")updateEtaTickDom();
+      scheduleAutoRefresh(AUTO_REFRESH_MS);
+    });
+  return autoRefreshInFlight;
+}
+function autoRefreshWatchdog(){
+  if(document.visibilityState==="hidden"||autoRefreshInFlight)return;
+  if(Date.now()-lastAutoRefreshAt>=AUTO_REFRESH_MS+3000)runAutoRefresh(false);
+}
+function autoRefreshOnReturn(){
+  nowTick=Date.now();
+  if(typeof updateEtaTickDom==="function")updateEtaTickDom();
+  if(Date.now()-lastAutoRefreshAt>=4000)runAutoRefresh(true);
+  else scheduleAutoRefresh(Math.max(1000,AUTO_REFRESH_MS-(Date.now()-lastAutoRefreshAt)));
+}
+scheduleAutoRefresh(AUTO_REFRESH_MS);
 document.addEventListener("visibilitychange",function(){
-  if(document.visibilityState==="visible")refreshCurrent();
+  if(document.visibilityState==="visible")autoRefreshOnReturn();
 });
+window.addEventListener("focus",autoRefreshOnReturn);
+window.addEventListener("online",autoRefreshOnReturn);
 
 /* ---------- events ---------- */
 function bindViewEvents(){
@@ -13568,9 +13648,10 @@ window.addEventListener("pagehide",saveUIState);
 window.addEventListener("beforeunload",saveUIState);
 document.addEventListener("freeze",saveUIState);
 window.addEventListener("pageshow",function(event){
-  /* Restored from the back/forward cache: DOM and scroll are
-     intact, only the live times need refreshing. */
-  if(event.persisted){render();refreshCurrent();}
+  /* Back/forward cache or returning to the home-screen app: DOM and
+     scroll are intact, live times must refetch immediately. */
+  if(event.persisted)render();
+  if(typeof autoRefreshOnReturn==="function")autoRefreshOnReturn();
 });
 document.addEventListener("scroll",function(event){
   if(event.target===appEl()||event.target===document){
