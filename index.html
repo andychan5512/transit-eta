@@ -2841,7 +2841,7 @@ function loadColorPref(){
   return COLOR_OPTIONS.indexOf(v)>0?v:"default";
 }
 var ROUTES_UPDATED_KEY="hkbus.routesUpdated.v1";
-var APP_VERSION="3.39";
+var APP_VERSION="3.40";
 function loadRoutesUpdated(){
   var v=lsGet(ROUTES_UPDATED_KEY);
   return (v&&v.at)?v:null;
@@ -13104,120 +13104,44 @@ function updateSettingSelection(action,attr,value){
   if(typeof syncSilkGroups==="function")syncSilkGroups(prevSilk);
 }
 
-/* 3.21: in-place DOM morph for same-view renders. Auto-refresh used
-   to replace #app innerHTML wholesale every 20s; iOS repainted the
-   whole page and it flashed/dimmed for a frame (Candy's video).
-   Now the new HTML is reconciled against the live DOM: element
-   identity, scroll, focus, caret and selection survive, and only
-   changed attributes/text (ETA minutes, clock, Updated) are
-   written. Navigation renders (motion.pending) still swap whole
-   so entrance animations play. */
-function morphKey(node){
-  if(!node||node.nodeType!==1)return null;
-  if(node.id)return "id:"+node.id;
-  var attrs=["data-eta-key","data-fav-key","data-key","data-stop-key"];
-  for(var i=0;i<attrs.length;i++){
-    var v=node.getAttribute(attrs[i]);
-    if(v)return attrs[i]+":"+v;
-  }
-  return null;
-}
-function morphAttrs(oldEl,newEl){
-  var i,name,value;
-  for(i=oldEl.attributes.length-1;i>=0;i--){
-    name=oldEl.attributes[i].name;
-    if(name.indexOf("data-bound-")===0)continue;
-    if(!newEl.hasAttribute(name)){
-      /* Keep live inline geometry the renderer does not own:
-         segmented thumb position, rubber-band transform. */
-      if(name==="style"&&(oldEl.classList.contains("seg-thumb")||
-         oldEl.classList.contains("silk-bubble")||
-         oldEl.classList.contains("row-removing")||
-         oldEl.tagName==="MAIN"))continue;
-      oldEl.removeAttribute(name);
-    }
-  }
-  for(i=0;i<newEl.attributes.length;i++){
-    name=newEl.attributes[i].name;
-    value=newEl.attributes[i].value;
-    if(oldEl.getAttribute(name)!==value)oldEl.setAttribute(name,value);
-  }
-  /* Form controls: keep the live value in sync without stealing
-     the caret from the field being typed in. */
-  if((oldEl.tagName==="INPUT"||oldEl.tagName==="TEXTAREA"||
-      oldEl.tagName==="SELECT")&&document.activeElement!==oldEl){
-    var nv=newEl.value;
-    if(nv!=null&&oldEl.value!==nv)oldEl.value=nv;
-  }
-}
-function morphNode(oldNode,newNode){
-  if(oldNode.nodeType!==newNode.nodeType||
-     (oldNode.nodeType===1&&oldNode.tagName!==newNode.tagName)){
-    oldNode.replaceWith(newNode);
-    return newNode;
-  }
-  if(oldNode.nodeType===3||oldNode.nodeType===8){
-    if(oldNode.data!==newNode.data)oldNode.data=newNode.data;
-    return oldNode;
-  }
-  if(oldNode.nodeType!==1)return oldNode;
-  /* Live map nodes own a canvas the template HTML does not have:
-     hand the slot back so sync*Map re-inserts the same map node. */
-  if((typeof journeyMap!=="undefined"&&oldNode===journeyMap.node)||
-     (typeof exitMap!=="undefined"&&oldNode===exitMap.node)){
-    oldNode.replaceWith(newNode);
-    return newNode;
-  }
-  morphAttrs(oldNode,newNode);
-  morphChildren(oldNode,newNode);
-  return oldNode;
-}
-function morphChildren(oldParent,newParent){
-  /* 3.35: injected .silk-bubble highlights are not in the template
-     HTML. Exclude them from positional matching/removal, otherwise
-     every row shifts by one and morphs into its neighbour (stale
-     checks / ghost text) and the bubble is deleted each render. */
-  var oldKids=Array.prototype.slice.call(oldParent.childNodes)
-    .filter(function(kid){
-      return !(kid.nodeType===1&&kid.classList&&
-               kid.classList.contains("silk-bubble"));
-    });
-  var newKids=Array.prototype.slice.call(newParent.childNodes);
-  var byKey={},used=[];
-  oldKids.forEach(function(kid){
-    var key=morphKey(kid);
-    if(key&&!byKey[key])byKey[key]=kid;
-  });
-  newKids.forEach(function(newKid,index){
-    var key=morphKey(newKid);
-    var match=key?byKey[key]:null;
-    if(match&&used.indexOf(match)>=0)match=null;
-    if(!match){
-      var candidate=oldKids[index];
-      if(candidate&&used.indexOf(candidate)<0&&
-         candidate.nodeType===newKid.nodeType&&
-         (candidate.nodeType!==1||candidate.tagName===newKid.tagName)&&
-         morphKey(candidate)===key)match=candidate;
-    }
-    if(!match){
-      oldParent.insertBefore(newKid,oldParent.childNodes[index]||null);
-      used.push(newKid);
-      return;
-    }
-    used.push(match);
-    var current=oldParent.childNodes[index];
-    if(current!==match)oldParent.insertBefore(match,current||null);
-    morphNode(match,newKid);
-  });
-  oldKids.forEach(function(kid){
-    if(used.indexOf(kid)<0&&kid.parentNode===oldParent)
-      oldParent.removeChild(kid);
-  });
-}
-function morphAppHtml(app,html){
+/* 3.40 RADICAL overlap fix (Candy video 22:29 Check all):
+   DOM morph (3.21) is DISABLED entirely. On real iPhone it left
+   old+new text overlapping in double layers on navigation,
+   direction, search and route-open renders, despite jsdom tests
+   passing. Every render is now a clean full innerHTML swap (one
+   layer, atomic), except auto/manual ETA refresh which patches
+   ONLY ETA minute/clock/Updated text nodes in place (below) so
+   the 20s refresh cannot flash the page. */
+var etaPatchDepth=0;
+function patchEtaDom(app,html){
   var tpl=document.createElement("template");
   tpl.innerHTML=html;
-  morphChildren(app,tpl.content);
+  var frag=tpl.content;
+  /* Same view guard: heading must match, else structure changed
+     (navigation / bus appeared) and caller does a clean swap. */
+  var oldH=app.querySelector("h1"),newH=frag.querySelector("h1");
+  if(!oldH||!newH||oldH.textContent!==newH.textContent)return false;
+  var sels=["[data-eta-iso]","[data-uk-eta-iso]","[data-updated-at]"];
+  var pairs=[];
+  for(var i=0;i<sels.length;i++){
+    var olds=app.querySelectorAll(sels[i]);
+    var news=frag.querySelectorAll(sels[i]);
+    if(olds.length!==news.length)return false;
+    for(var j=0;j<olds.length;j++)pairs.push([olds[j],news[j]]);
+  }
+  if(!pairs.length)return false;
+  pairs.forEach(function(pair){
+    var o=pair[0],n=pair[1];
+    ["data-eta-iso","data-eta-part","data-uk-eta-iso","data-updated-at"]
+      .forEach(function(a){
+        var v=n.getAttribute(a);
+        if(v==null)o.removeAttribute(a);
+        else if(o.getAttribute(a)!==v)o.setAttribute(a,v);
+      });
+    if(o.children.length===0&&o.textContent!==n.textContent)
+      o.textContent=n.textContent;
+  });
+  return true;
 }
 var scheduleRenderRaf=0;
 function scheduleRender(){
@@ -13302,16 +13226,17 @@ function render(){
      animation, so it cannot flash. syncTabBar only nudges the
      bubble transform / selection when they actually changed. */
   var motionPrev=captureMotionPrev(app);
-  /* Same view, no entrance animation queued: morph in place so an
-     auto-refresh only rewrites changed ETA text and the page
-     cannot flash. Navigation/first paint swap whole as before. */
-  var morphInPlace=!motion.pending&&!motion.first&&app.childNodes.length>0;
-  if(morphInPlace){
-    morphAppHtml(app,html);
-  }else{
-    if(typeof resetRubberBounce==="function")resetRubberBounce();
-    app.innerHTML=html;
+  /* Clean swap; see 3.40 note above patchEtaDom. */
+  /* 3.40: no morph. ETA refresh patches time text only; every
+     other render is a clean atomic innerHTML swap. */
+  if(etaPatchDepth>0&&!motion.pending&&!motion.first&&
+     app.childNodes.length>0&&patchEtaDom(app,html)){
+    syncTabBar();
+    if(typeof updateEtaTickDom==="function")updateEtaTickDom();
+    return;
   }
+  if(typeof resetRubberBounce==="function")resetRubberBounce();
+  app.innerHTML=html;
   /* Exactly one active view: the innerHTML swap already drops the
      old view, and any stray duplicate tab bar / sheet layer left
      outside #app (restore, bfcache) is swept so nothing ghosts
@@ -13888,7 +13813,7 @@ function loadRoutePageEtas(rerender){
   return rp.inflight;
 }
 
-function refreshCurrent(force){
+function refreshCurrentInner(force){
   /* Data refetch must never be blocked by a tab-bar press: render()
      already defers the DOM swap while pressing, so fetching here is
      safe and the fresh times appear on release. */
@@ -13918,6 +13843,15 @@ function refreshCurrent(force){
   if(state.homeNearby.items)jobs.push(loadHomeNearbyEtas());
   if(state.searchSubmitted!==null)jobs.push(loadSearch());
   return Promise.all(jobs);
+}
+/* 3.40: renders during a refresh patch ETA text only. */
+function refreshCurrent(force){
+  etaPatchDepth++;
+  var p;
+  try{p=Promise.resolve(refreshCurrentInner(force));}
+  catch(e){etaPatchDepth--;throw e;}
+  return p.then(function(v){etaPatchDepth--;return v;},
+                function(e){etaPatchDepth--;throw e;});
 }
 /* 3.20 auto-refetch scheduler: live ETAs refetch every 20s while
    visible without tapping Refresh. A timeout chain plus the 1s
