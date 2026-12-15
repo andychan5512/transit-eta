@@ -1338,6 +1338,39 @@ body:has(.svc-sheet) .eta-bar,body:has(.onboard-sheet) .eta-bar{display:none!imp
 .onboard-sheet,.svc-sheet{max-height:calc(100dvh - env(safe-area-inset-top,0px) - .75rem)}
 .onboard-head h2{line-height:1.3;padding-top:.125rem}
 .onboard-body{padding-bottom:1rem}
+
+/* 3.27 compact route header: Candy screenshot showed giant oval
+   direction buttons, title fragment, star floating alone. */
+.title-row{flex-wrap:nowrap;align-items:flex-start;gap:.625rem;padding:1.125rem 0 .75rem}
+.title-row>div{flex:1 1 auto;min-width:0}
+.title-row h1{font-size:1.5rem;line-height:1.25;overflow-wrap:anywhere}
+.title-row .title-sub{font-size:.9375rem;line-height:1.45}
+.title-row .fav-star{margin-left:0;align-self:flex-start;flex:0 0 2.75rem;width:2.75rem;height:2.75rem;min-height:2.75rem}
+.title-row>.chip,.title-row>.route-chip{flex:0 0 auto;margin-top:.1875rem}
+.fav-title-row .fav-edit-btn{margin-left:auto;flex:0 0 auto;align-self:flex-start}
+.dir-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;
+  padding:0 0 1rem;background:none;border:0;border-radius:0;
+  -webkit-backdrop-filter:none;backdrop-filter:none}
+.dir-tabs .seg-thumb{display:none}
+.dir-tabs button{flex:none;min-width:0;min-height:3rem;max-height:3.625rem;
+  padding:.4375rem .625rem;border-radius:1rem;text-align:center;
+  background:var(--surface);border:1px solid var(--border);
+  color:var(--text);font-size:.8125rem;font-weight:600;line-height:1.3;
+  overflow:hidden;overflow-wrap:anywhere}
+.dir-tabs button[aria-pressed="true"]{background:var(--accent-fill);
+  border-color:transparent;color:var(--on-accent);font-weight:700}
+.dir-tabs button:last-child:nth-child(odd){grid-column:1/-1}
+.dir-tabs .dir-main{display:-webkit-box;-webkit-line-clamp:2;
+  -webkit-box-orient:vertical;overflow:hidden}
+.dir-tabs .dir-sub{display:block;margin-top:.125rem;font-size:.6875rem;
+  font-weight:600;opacity:.72;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis}
+@media (max-width:340px){.dir-tabs{grid-template-columns:minmax(0,1fr)}
+  .dir-tabs button:last-child:nth-child(odd){grid-column:auto}}
+.eta-bar-times{flex:0 1 46%;max-width:46%}
+.eta-bar-times .big.is-word{font-size:1rem;line-height:1.3;
+  white-space:normal;overflow:visible;text-overflow:clip;
+  overflow-wrap:anywhere;text-align:right;max-width:100%}
 </style>
 </head>
 <body>
@@ -2627,7 +2660,7 @@ function loadColorPref(){
   return COLOR_OPTIONS.indexOf(v)>0?v:"default";
 }
 var ROUTES_UPDATED_KEY="hkbus.routesUpdated.v1";
-var APP_VERSION="3.26";
+var APP_VERSION="3.27";
 function loadRoutesUpdated(){
   var v=lsGet(ROUTES_UPDATED_KEY);
   return (v&&v.at)?v:null;
@@ -9510,16 +9543,14 @@ function routePageHtml(){
     (isCircular?" · "+esc(t.circular):"")+" · "+esc(t.stopsCount(stops.length))+"</p></div>"+
     favStarHtml(hkRouteFavItem(target.operator,target.route,"","",target.operatorLabel,
       variantOfDirection(direction)))+"</div>"+
-    '<div class="dir-tabs'+(directions.length>2?" dir-variants":"")+
-    '" data-seg="direction" role="group" aria-label="'+esc(t.directionGroup)+'">'+
-    (directions.length>2?"":'<span class="seg-thumb" aria-hidden="true"></span>')+
+    '<div class="dir-tabs" data-seg="direction" role="group" aria-label="'+esc(t.directionGroup)+'">'+
     directions.map(function(d,i){
       var label=dirLabel(d);
       var dupCount=directions.slice(0,i).filter(function(x){
         return dirLabel(x)===label;}).length;
       if(dupCount)label+=" ("+(dupCount+1)+")";
       var inner=esc(label);
-      if(directions.length>2){
+      if(true){
         var o=dirOrigin(d);
         var main=pick(o.tc,o.en)+" → "+pick(d.destTc,d.destEn);
         if(dupCount)main+=" ("+(dupCount+1)+")";
@@ -9892,11 +9923,11 @@ function macauRouteHtml(){
     esc(r.c==="Blue"?(L("新福利","Transmac","新福利（トランスマック）")):(L("澳巴","TCM","澳巴（TCM）")))+" · "+
     dirStops.length+(L(" 站"," stops"," 停留所"))+" · "+esc(moFareText(r.r))+"</p></div>"+
     favStarHtml(moRouteFavItem(r.r,0,0))+"</div>"+
-    (r.d.length>1?'<div class="dir-tabs'+(r.d.length>2?" dir-variants":"")+'" role="group">'+(r.d.length>2?"":'<span class="seg-thumb" aria-hidden="true"></span>')+
+    (r.d.length>1?'<div class="dir-tabs" role="group">'+
       r.d.map(function(d,i){
         return '<button type="button" data-action="mo-direction" data-index="'+i+
-          '" aria-pressed="'+(i===m.dir)+'">'+esc(L("往","To ","→ "))+
-          esc(moName(moStop(d[d.length-1])))+"</button>";
+          '" aria-pressed="'+(i===m.dir)+'"><span class="dir-main">'+esc(L("往","To ","→ "))+
+          esc(moName(moStop(d[d.length-1])))+"</span></button>";
       }).join("")+"</div>":
       '<p class="hint">'+esc(L("循環線","Circular route","循環線"))+"</p>")+
     (m.error?'<p class="err">'+esc(m.error)+"</p>":"")+
