@@ -714,8 +714,9 @@ h2.section{font-size:1.375rem;font-weight:700;letter-spacing:-.015em;margin:2rem
   border-color:rgba(255,255,255,.24);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.42),
     0 10px 32px rgba(0,0,0,.55),0 2px 8px rgba(0,0,0,.4)}
-.tabbar.dragging{cursor:grabbing;background:var(--glass-strong);
-  -webkit-backdrop-filter:none;backdrop-filter:none}
+.tabbar.dragging{cursor:grabbing}
+.tabbar.pressing{box-shadow:inset 0 1px 0 rgba(255,255,255,.9),
+    0 14px 40px rgba(0,0,0,.20),0 3px 10px rgba(0,0,0,.12)}
 .tabbar.pressing .tab-bubble{will-change:transform}
 .tabbar::before{content:"";position:absolute;inset:1px;border-radius:inherit;pointer-events:none;
   background:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,0) 46%),
@@ -746,10 +747,14 @@ h2.section{font-size:1.375rem;font-weight:700;letter-spacing:-.015em;margin:2rem
 .tabbar button{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;
   align-items:center;justify-content:center;gap:.125rem;border-radius:999px;
   padding:.4375rem 0 .375rem;color:var(--dim);font-size:.75rem;font-weight:600;min-height:3.5rem;
-  transition:color .18s ease}
+  transition:none}
 .tabbar button:active{opacity:1;transform:none}
 .tabbar button[aria-pressed="true"]{color:var(--accent)}
-.tabbar button svg{width:1.625rem;height:1.625rem}
+.tabbar button svg{width:1.625rem;height:1.625rem;
+  transform:scale(calc(1 + var(--prox,0)*.16)) translateY(calc(var(--prox,0)*-.0625rem));
+  transform-origin:50% 60%}
+.tabbar button span{transform:scale(calc(1 + var(--prox,0)*.06));transform-origin:50% 0}
+.tabbar button{color:color-mix(in srgb,var(--accent) calc(var(--prox,0)*100%),var(--dim))}
 .eta-bar{position:fixed;z-index:49;left:50%;transform:translateX(-50%);
   width:min(38rem,calc(100% - 2rem));border-radius:1.375rem;overflow:hidden;
   background:linear-gradient(135deg,rgba(255,255,255,.66),rgba(255,255,255,.34) 55%,rgba(255,255,255,.48));
@@ -2774,7 +2779,7 @@ function loadColorPref(){
   return COLOR_OPTIONS.indexOf(v)>0?v:"default";
 }
 var ROUTES_UPDATED_KEY="hkbus.routesUpdated.v1";
-var APP_VERSION="3.32";
+var APP_VERSION="3.33";
 function loadRoutesUpdated(){
   var v=lsGet(ROUTES_UPDATED_KEY);
   return (v&&v.at)?v:null;
@@ -11331,9 +11336,9 @@ function activateTab(tab,fromDrag){
     else setTimeout(warm,600);
   }
 }
-/* Liquid Glass motion, kept calm and silky: the bubble simply
-   slides across — transform only, no stretch, no squash, no icon
-   scaling, no brightness pulses. Dragging moves it 1:1 with the
+/* Liquid Glass motion like Instagram iOS: bubble stretches with
+   velocity, squashes slightly, icons magnify by proximity, spring
+   settles with a whisper of overshoot, clamped inside the bar. Dragging moves it 1:1 with the
    finger (keeping the grab offset so it never jumps); releasing, or
    tapping another tab, glides it to the target on a critically
    damped spring (no overshoot). The bar node lives outside #app and
@@ -11386,7 +11391,23 @@ function paintGlassTab(){
   /* Transform only, and only when it actually changed. The bubble is
      a single solid layer (no backdrop-filter of its own), so moving
      it is a compositor-only update. */
-  var transform="translate3d("+(glassTab.pos*glassTab.tabW).toFixed(2)+"px,0,0)";
+  var vel=glassTab.vel||0;
+  var stretch=Math.min(.26,Math.abs(vel)*.055+(glassTab.dragging?.07:0));
+  var room=vel<0?glassTab.pos:(3-glassTab.pos);
+  stretch=Math.min(stretch,Math.max(0,room));
+  var squash=Math.min(.16,stretch*.45);
+  var anchor=vel<-.05?"100% 50%":"0% 50%";
+  bubble.style.transformOrigin=anchor;
+  var transform="translate3d("+(glassTab.pos*glassTab.tabW).toFixed(2)+"px,0,0) scale("+(1+stretch).toFixed(3)+","+(1-squash).toFixed(3)+")";
+  var bar2=glassTab.barEl;
+  if(bar2){
+    var btns=bar2.querySelectorAll("button[data-tab]");
+    for(var bi=0;bi<btns.length;bi++){
+      var prox=Math.max(0,1-Math.abs(glassTab.pos-bi));
+      prox=prox*prox*(3-2*prox);
+      btns[bi].style.setProperty("--prox",prox.toFixed(3));
+    }
+  }
   if(transform===glassTab.lastTransform)return;
   glassTab.lastTransform=transform;
   bubble.style.transform=transform;
@@ -11405,8 +11426,8 @@ function glassStep(now){
   var target=glassTab.dragging?glassTab.dragPos:glassTab.target;
   /* Critically damped (damping = 2*sqrt(stiffness)): a silky glide
      that settles without overshoot or wobble. */
-  var stiffness=glassTab.dragging?520:380;
-  var damping=glassTab.dragging?46:39;
+  var stiffness=glassTab.dragging?560:430;
+  var damping=glassTab.dragging?44:34;
   var steps=3,h=dt/steps;
   for(var i=0;i<steps;i++){
     var accel=stiffness*(target-glassTab.pos)-damping*glassTab.vel;
@@ -11542,12 +11563,12 @@ function bindGlassTab(bar){
     var idx;
     if(wasDragging){
       var releaseVel=Math.max(-5,Math.min(5,glassTab.fingerVel));
-      var projected=glassTab.dragPos+releaseVel*.07;
+      var projected=glassTab.dragPos+releaseVel*.11;
       idx=Math.max(0,Math.min(3,Math.round(projected)));
-      glassTab.vel=releaseVel*.25;
+      glassTab.vel=releaseVel*.85;
     }else{
       idx=Math.max(0,Math.min(3,Math.round(glassPosFromClientX(e.clientX))));
-      glassTab.vel=0;
+      glassTab.vel=(idx-(glassTab.pos==null?idx:glassTab.pos))*2.2;
     }
     var sameTab=TAB_ORDER[idx]===state.tab&&
       state.view.name===(TAB_ORDER[idx]==="bus"?"home":TAB_ORDER[idx]);
