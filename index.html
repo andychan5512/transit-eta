@@ -766,14 +766,15 @@ h2.section{font-size:1.375rem;font-weight:700;letter-spacing:-.015em;margin:2rem
   .eta-bar{background:rgba(251,251,253,.96)}
   :root[data-theme="dark"] .eta-bar{background:rgba(34,34,36,.96)}
 }
-.eta-bar-inner{padding:.625rem 1.125rem;display:flex;align-items:center;gap:.875rem}
+.eta-bar-inner{padding:.625rem .875rem;display:flex;align-items:center;gap:.625rem}
 .eta-bar .chip{font-size:1.125rem;padding:.125rem .5rem}
 .eta-bar-main{font-weight:600;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .eta-bar-sub{font-size:.875rem;color:var(--dim);line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.eta-bar-times{margin-left:auto;text-align:right;flex-shrink:1;min-width:0;max-width:55%}
+.eta-bar-mid{flex:1 1 auto;min-width:0}
+.eta-bar-times{margin-left:auto;text-align:right;flex:0 1 auto;min-width:0;max-width:52%}
 .eta-bar-times .big{font-size:1.875rem;line-height:1.05;font-weight:700}
 .eta-bar-times .big .unit{font-size:.9375rem;font-weight:600;margin-left:.25rem}
-.eta-bar-times .sub{font-size:.875rem;margin-top:.125rem;color:var(--dim)}
+.eta-bar-times .sub{font-size:.8125rem;margin-top:.125rem;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* ---- Light Rail / MTR maps (station lists) ---- */
 .route-chips{display:flex;flex-wrap:wrap;gap:.5625rem;padding:.375rem 0 1.125rem}
@@ -1030,6 +1031,28 @@ html.theme-animating .tabbar *::before,html.theme-animating .tabbar *::after{
     color-mix(in srgb,var(--accent-fill) 82%,#ffffff),var(--accent-fill) 55%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.55),
     inset 0 -8px 14px rgba(255,255,255,.14),0 4px 14px rgba(0,60,140,.28)}
+/* ---- many variants (>2): compact pill grid, never one giant oval.
+   Each variant is its own pill; selected = accent fill + white text
+   (the segmented thumb/white-on-tint only suits a 2-way switch). ---- */
+.dir-tabs.dir-variants{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:.5rem;padding:0 0 1.125rem;background:none;border:0;border-radius:0;
+  -webkit-backdrop-filter:none;backdrop-filter:none}
+.dir-tabs.dir-variants button{flex:none;min-width:0;min-height:2.875rem;
+  padding:.5rem .625rem;border-radius:1rem;text-align:center;
+  background:var(--surface);border:1px solid var(--border);
+  color:var(--text);font-size:.8125rem;font-weight:600;line-height:1.3;
+  overflow-wrap:anywhere}
+.dir-tabs.dir-variants button:last-child:nth-child(odd){grid-column:1/-1}
+.dir-tabs.dir-variants button[aria-pressed="true"]{
+  background:var(--accent-fill);border-color:transparent;
+  color:var(--on-accent);font-weight:700}
+.dir-tabs.dir-variants .dir-main{display:block}
+.dir-tabs.dir-variants .dir-sub{display:block;margin-top:.125rem;
+  font-size:.6875rem;font-weight:600;opacity:.72}
+@media (max-width:340px){
+  .dir-tabs.dir-variants{grid-template-columns:minmax(0,1fr)}
+  .dir-tabs.dir-variants button:last-child:nth-child(odd){grid-column:auto}
+}
 
 /* ---- settings: check pop, row flash ---- */
 .setting-check{transition:color .4s ease,transform .35s var(--spring)}
@@ -1243,7 +1266,7 @@ header.bar>*,.home-head>*,.fav-head>*,.title-row>*,
 .eta-list .big{flex:0 1 auto;min-width:0;max-width:62%}
 .eta-list .big.is-word{font-size:1.75rem;line-height:1.2}
 .inline-eta .eta-list .big.is-word{font-size:1.5rem}
-.eta-bar-times .big.is-word{font-size:1.375rem;line-height:1.2}
+.eta-bar-times .big.is-word{font-size:min(.9375rem,4vw);line-height:1.25;white-space:nowrap;word-break:keep-all}
 .station-eta-big.is-word{font-size:1.1875rem;line-height:1.25}
 .nearby-line .line-eta.is-word{white-space:normal;overflow:visible;
   text-overflow:clip;max-width:52%;line-height:1.35;overflow-wrap:anywhere}
@@ -2567,7 +2590,7 @@ function loadColorPref(){
   return COLOR_OPTIONS.indexOf(v)>0?v:"default";
 }
 var ROUTES_UPDATED_KEY="hkbus.routesUpdated.v1";
-var APP_VERSION="3.24";
+var APP_VERSION="3.25";
 function loadRoutesUpdated(){
   var v=lsGet(ROUTES_UPDATED_KEY);
   return (v&&v.at)?v:null;
@@ -9403,15 +9426,15 @@ function routePageHtml(){
       '<span class="unit"'+etaTickAttrs(firstEta.eta,"unit")+'>'+esc(reading.unit)+"</span></p>"+
       '<p class="led sub" style="margin:0">'+barSub+"</p>";
   }else if(rp.fetching&&!rp.groups){
-    barTimes='<p class="big" style="margin:0;font-size:1.125rem;color:var(--dim)">'+esc(t.checking)+"</p>";
+    barTimes='<p class="big is-word" style="margin:0;color:var(--dim)">'+esc(t.checking)+"</p>";
   }else if(rp.error&&!(rp.groups&&rp.groups.length)){
-    barTimes='<p class="big" style="margin:0;font-size:1.125rem;color:var(--danger)">'+esc(t.etaBarError)+"</p>";
+    barTimes='<p class="big is-word" style="margin:0;color:var(--danger)">'+esc(t.etaBarError)+"</p>";
   }else{
-    barTimes='<p class="big" style="margin:0;font-size:1.125rem;color:var(--dim)">'+esc(t.noPrediction)+"</p>";
+    barTimes='<p class="big is-word" style="margin:0;color:var(--dim)">'+esc(t.noPrediction)+"</p>";
   }
   var etaBar='<div class="eta-bar" role="status" aria-label="'+esc(t.selectedStopAria)+'">'+
     '<div class="eta-bar-inner">'+chipHtml(target.operator,target.route,routeLabel)+
-    '<div style="min-width:0"><p class="eta-bar-main" style="margin:0">'+
+    '<div class="eta-bar-mid"><p class="eta-bar-main" style="margin:0">'+
     esc((boardingIndex+1)+". "+boardingStop)+"</p>"+
     '<p class="eta-bar-sub" style="margin:0">'+esc(t.to(destDisplay))+
     (fare?" · "+esc(fareText(fare,false)):"")+"</p></div>"+
@@ -9450,14 +9473,26 @@ function routePageHtml(){
     (isCircular?" · "+esc(t.circular):"")+" · "+esc(t.stopsCount(stops.length))+"</p></div>"+
     favStarHtml(hkRouteFavItem(target.operator,target.route,"","",target.operatorLabel,
       variantOfDirection(direction)))+"</div>"+
-    '<div class="dir-tabs" data-seg="direction" role="group" aria-label="'+esc(t.directionGroup)+'">'+
+    '<div class="dir-tabs'+(directions.length>2?" dir-variants":"")+
+    '" data-seg="direction" role="group" aria-label="'+esc(t.directionGroup)+'">'+
+    (directions.length>2?"":'<span class="seg-thumb" aria-hidden="true"></span>')+
     directions.map(function(d,i){
       var label=dirLabel(d);
       var dupCount=directions.slice(0,i).filter(function(x){
         return dirLabel(x)===label;}).length;
       if(dupCount)label+=" ("+(dupCount+1)+")";
+      var inner=esc(label);
+      if(directions.length>2){
+        var o=dirOrigin(d);
+        var main=pick(o.tc,o.en)+" → "+pick(d.destTc,d.destEn);
+        if(dupCount)main+=" ("+(dupCount+1)+")";
+        var sub=(d.serviceType&&d.serviceType!=="1")
+          ?t.specialService(d.serviceType):"";
+        inner='<span class="dir-main">'+esc(main)+"</span>"+
+          (sub?'<span class="dir-sub">'+esc(sub)+"</span>":"");
+      }
       return '<button type="button" data-action="pick-direction" data-index="'+i+'" aria-pressed="'+(i===rp.dirIndex)+
-        '" aria-label="'+esc(label)+'">'+esc(label)+"</button>";
+        '" aria-label="'+esc(label)+'">'+inner+"</button>";
     }).join("")+"</div>"+
     '<section class="panel" aria-label="'+esc(t.selectedStopAria)+'">'+
     '<p class="boarding">'+esc(t.boardingStop)+colonText()+'<strong>'+(boardingIndex+1)+". "+esc(boardingStop)+"</strong></p>"+
@@ -9820,7 +9855,7 @@ function macauRouteHtml(){
     esc(r.c==="Blue"?(L("新福利","Transmac","新福利（トランスマック）")):(L("澳巴","TCM","澳巴（TCM）")))+" · "+
     dirStops.length+(L(" 站"," stops"," 停留所"))+" · "+esc(moFareText(r.r))+"</p></div>"+
     favStarHtml(moRouteFavItem(r.r,0,0))+"</div>"+
-    (r.d.length>1?'<div class="dir-tabs" role="group"><span class="seg-thumb" aria-hidden="true"></span>'+
+    (r.d.length>1?'<div class="dir-tabs'+(r.d.length>2?" dir-variants":"")+'" role="group">'+(r.d.length>2?"":'<span class="seg-thumb" aria-hidden="true"></span>')+
       r.d.map(function(d,i){
         return '<button type="button" data-action="mo-direction" data-index="'+i+
           '" aria-pressed="'+(i===m.dir)+'">'+esc(L("往","To ","→ "))+
@@ -9927,7 +9962,7 @@ function macauLrtHtml(){
   var line=MACAU_LRT_LINES.filter(function(l){return l.id===m.lrtLine;})[0]||MACAU_LRT_LINES[0];
   return "<main>"+headerBarHtml(L("澳門輕軌","Macau LRT","マカオLRT（軽軌）"),false,false,null)+
     '<p class="hint">'+esc(L("星期一至四 06:30–23:15 · 星期五至日／假期 06:30–23:59。冇即時班次資料，顯示班次密度。","Mon–Thu 06:30–23:15 · Fri–Sun/holidays 06:30–23:59. No live feed; headway shown.","月–木 06:30–23:15 · 金–日／祝日 06:30–23:59。リアルタイム情報なし、運行間隔を表示します。"))+"</p>"+
-    '<div class="dir-tabs" role="group"><span class="seg-thumb" aria-hidden="true"></span>'+
+    '<div class="dir-tabs dir-variants" role="group">'+
     MACAU_LRT_LINES.map(function(l){
       return '<button type="button" data-action="mo-lrt-line" data-line="'+l.id+
         '" aria-pressed="'+(l.id===line.id)+'">'+esc(isJa()?jaName(l.tc,l.en):(isEn()?l.en:l.tc))+"</button>";
