@@ -1,5 +1,78 @@
 # 巴士到站
 
-香港／澳門／英國（倫敦）即時到站 PWA。收藏、最近搜尋同設定儲存喺裝置本機。
+香港／澳門／英國（倫敦）即時到站 App，支援繁體中文／English／日本語。
 
-網頁版限制：專線小巴官方資料冇 CORS，澳門即時巴士需要原生通道，呢兩部分喺網頁版可能未能即時更新；其他官方即時資料照常。
+## 下載
+
+- **Android APK**：[transit-eta.apk](https://raw.githubusercontent.com/andychan5512/transit-eta/main/transit-eta.apk)（或去 [Releases](https://github.com/andychan5512/transit-eta/releases) 下載最新版）
+- **網頁版（iPhone 加到主畫面）**：https://andychan5512.github.io/transit-eta/
+
+安裝 APK：下載後直接撳開安裝，覆蓋舊版會保留收藏同設定。
+
+## 功能
+
+- 全港路線：九巴／龍運、城巴、嶼巴、專線小巴、港鐵、輕鐵、港鐵巴士
+- 特別班次搜尋嗰陣已經分開顯示（唔同開出點分行）
+- 無論任何時候每 20 秒自動更新即時到站
+- 車站搜尋顯示晒所有停靠路線、附近車站 GPS、收藏、最近搜尋
+- 車費（成人／學生／小童／長者）、服務時間、路線查詢、港鐵出口指南
+- 澳門巴士／輕軌、英國倫敦 TfL 即時到站
+- 液態玻璃介面、深色／淺色、顏色主題、字體選擇
+
+收藏、最近搜尋同設定儲存喺裝置本機，唔會上傳。
+
+網頁版限制：專線小巴官方資料冇 CORS，澳門即時巴士需要原生通道，呢兩部分喺網頁版可能未能即時更新；其他官方即時資料照常。APK 版冇呢啲限制。
+
+---
+
+# Bus Arrivals (巴士到站)
+
+Live arrival times for Hong Kong / Macau / United Kingdom (London), in Traditional Chinese / English / Japanese.
+
+## Download
+
+- **Android APK**: [transit-eta.apk](https://raw.githubusercontent.com/andychan5512/transit-eta/main/transit-eta.apk) (or get the latest from [Releases](https://github.com/andychan5512/transit-eta/releases))
+- **Web version (add to iPhone Home Screen)**: https://andychan5512.github.io/transit-eta/
+
+To install the APK, download it and tap to install. Installing over an older version keeps your favourites and settings.
+
+## Features
+
+- All Hong Kong routes: KMB / Long Win, Citybus, NLB, green minibuses, MTR, Light Rail and MTR Bus
+- Special departures with different starting points are shown as separate rows right in search
+- Live arrivals refresh automatically every 20 seconds, no matter what you are doing
+- Station search showing every route that stops there, GPS nearby stops, favourites and recent searches
+- Fares (adult / student / child / elderly), service hours, journey planner and MTR exit guide
+- Macau buses / Light Rail and London TfL live arrivals
+- Liquid-glass interface, dark / light appearance, colour themes and font choices
+
+Favourites, recent searches and settings are stored on your device only and are never uploaded.
+
+Web version limits: official green minibus data has no CORS and Macau live bus positions need a native channel, so those two parts may not update live on the web; all other official live data works as normal. The APK has no such limits.
+
+---
+
+# バス到着（巴士到站）
+
+香港／マカオ／イギリス（ロンドン）のリアルタイム到着アプリ。繁体字中国語／英語／日本語に対応しています。
+
+## ダウンロード
+
+- **Android APK**：[transit-eta.apk](https://raw.githubusercontent.com/andychan5512/transit-eta/main/transit-eta.apk)（最新版は [Releases](https://github.com/andychan5512/transit-eta/releases) からもダウンロードできます）
+- **ウェブ版（iPhone のホーム画面に追加）**：https://andychan5512.github.io/transit-eta/
+
+APK はダウンロードしてタップするだけでインストールできます。旧バージョンに上書きしても、お気に入りと設定は保持されます。
+
+## 機能
+
+- 香港全路線：九巴／龍運、城巴、嶼巴、緑ミニバス、港鐵、軽鉄、港鐵バス
+- 出発地の異なる特別便は、検索結果の時点で別行に分けて表示
+- 何をしていても20秒ごとにリアルタイム到着時刻を自動更新
+- 駅名検索で停車する全路線を表示、GPSで近くの停留所、お気に入り、最近の検索
+- 運賃（大人／学生／小児／高齢者）、運行時間、経路検索、港鐵出口ガイド
+- マカオのバス／軽軌、ロンドン TfL のリアルタイム到着
+- リキッドグラスのインターフェース、ダーク／ライト、カラーテーマ、フォント選択
+
+お気に入り、最近の検索、設定は端末内にのみ保存され、アップロードされることはありません。
+
+ウェブ版の制限：緑ミニバスの公式データには CORS がなく、マカオのバス位置情報にはネイティブチャネルが必要なため、この2つはウェブ版ではリアルタイム更新できない場合があります。その他の公式リアルタイムデータは通常通り動作します。APK 版にこの制限はありません。
