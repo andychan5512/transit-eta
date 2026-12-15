@@ -2,6 +2,8 @@
 
 香港／澳門／英國（倫敦）即時到站 App，支援繁體中文／English／日本語。
 
+☕ 請我飲咖啡 · [TON 捐贈（USDT／Gram）→](#donate)
+
 ## 下載
 
 - **Android APK（Releases）**：https://github.com/andychan5512/transit-eta/releases
@@ -28,6 +30,8 @@
 # Bus Arrivals (巴士到站)
 
 Live arrival times for Hong Kong / Macau / United Kingdom (London), in Traditional Chinese / English / Japanese.
+
+☕ Buy me a coffee · [Donate via TON (USDT / Gram) →](#donate)
 
 ## Download
 
@@ -56,6 +60,8 @@ Web version limits: official green minibus data has no CORS and Macau live bus p
 
 香港／マカオ／イギリス（ロンドン）のリアルタイム到着アプリ。繁体字中国語／英語／日本語に対応しています。
 
+☕ コーヒーを奢ってください · [TON で寄付（USDT／Gram）→](#donate)
+
 ## ダウンロード
 
 - **Android APK（Releases）**：https://github.com/andychan5512/transit-eta/releases
@@ -76,3 +82,45 @@ APK はダウンロードしてタップするだけでインストールでき�
 お気に入り、最近の検索、設定は端末内にのみ保存され、アップロードされることはありません。
 
 ウェブ版の制限：緑ミニバスの公式データには CORS がなく、マカオのバス位置情報にはネイティブチャネルが必要なため、この2つはウェブ版ではリアルタイム更新できない場合があります。その他の公式リアルタイムデータは通常通り動作します。APK 版にこの制限はありません。
+
+---
+
+<a id="donate"></a>
+
+## ☕ 請我飲咖啡
+
+鍾意呢個 App 嘅話，可以請我飲杯咖啡，支持繼續更新 🙏
+
+支援 **TON 鏈 USDT** 同 **Gram（TON）**，掃 QR code 或者複製地址：
+
+<img src="donate-ton-qr.svg" alt="TON donate QR code" width="220">
+
+```
+UQAxTxg61J8wApZCkuQyW1LB4KDWRZ9AoqkM538PDK1dlmWP
+```
+
+⚠️ 只支援 TON 鏈，唔好用其他鏈轉入，否則會遺失。
+
+## ☕ Buy me a coffee
+
+If you like this app, you can buy me a coffee to support future updates 🙏
+
+**USDT on TON** and **Gram (TON)** are supported. Scan the QR code above or copy the address:
+
+```
+UQAxTxg61J8wApZCkuQyW1LB4KDWRZ9AoqkM538PDK1dlmWP
+```
+
+⚠️ TON network only — sending via another network will result in loss of funds.
+
+## ☕ コーヒーを奢ってください
+
+このアプリが気に入ったら、コーヒーを奢って今後の更新を応援してください 🙏
+
+**TON チェーンの USDT** と **Gram（TON）** に対応しています。上の QR コードを読み取るか、アドレスをコピーしてください：
+
+```
+UQAxTxg61J8wApZCkuQyW1LB4KDWRZ9AoqkM538PDK1dlmWP
+```
+
+⚠️ TON ネットワークのみ対応しています。他のネットワークで送ると資金を失う恐れがあります。
