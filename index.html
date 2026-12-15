@@ -1510,6 +1510,24 @@ main.swap-l .title-row,main.swap-l .panel,main.swap-l .stop-list{animation-durat
 .title-row>.chip{max-width:45%}
 .route-chips .route-chip{transition:opacity .25s ease,border-color .25s ease,transform .18s ease}
 .route-chips .route-chip:active{transform:scale(.97)}
+
+/* 3.38 settings symmetry (Candy screenshot 22:19): rows with a
+   subtitle were taller than rows without, so the green highlight
+   pill looked thin/asymmetric between tall neighbours. Every
+   selector row now shares one min-height and vertical padding,
+   text/check vertically centred, highlight inset equal on all
+   four sides with a modest radius. Colour tiles equal padding. */
+.setting-row{min-height:4.375rem;padding:.75rem 1.125rem;align-items:center}
+.setting-main{display:flex;flex-direction:column;justify-content:center}
+.setting-check{align-self:center;line-height:1}
+.group-card>.silk-bubble{border-radius:1.125rem}
+.color-swatches{padding:.75rem;gap:.5rem}
+.color-swatch{min-height:6.625rem;padding:.75rem .25rem;justify-content:center}
+.onboard-chip{min-height:2.875rem;padding:.625rem 1rem;justify-content:center}
+.onboard-font{min-height:4.375rem;padding:.75rem .875rem;align-items:center}
+.font-size-seg{padding:.25rem}
+.font-size-seg button{min-height:2.375rem;display:inline-flex;align-items:center;justify-content:center}
+
 </style>
 </head>
 <body>
@@ -2799,7 +2817,7 @@ function loadColorPref(){
   return COLOR_OPTIONS.indexOf(v)>0?v:"default";
 }
 var ROUTES_UPDATED_KEY="hkbus.routesUpdated.v1";
-var APP_VERSION="3.37";
+var APP_VERSION="3.38";
 function loadRoutesUpdated(){
   var v=lsGet(ROUTES_UPDATED_KEY);
   return (v&&v.at)?v:null;
@@ -12575,9 +12593,15 @@ function silkGeo(box,btn){
      concentric radius (card 28px -> bubble 23px), exactly aligned
      on every row — never flush/offset against the frame. */
   if(box.classList.contains("group-card")){
-    return {left:5,top:btn.offsetTop+5,
-            width:Math.max(0,box.clientWidth-10),
-            height:Math.max(0,btn.offsetHeight-10)};
+    return {left:6,top:btn.offsetTop+6,
+            width:Math.max(0,box.clientWidth-12),
+            height:Math.max(0,btn.offsetHeight-12)};
+  }
+  if(box.classList.contains("color-swatches")||
+     box.classList.contains("onboard-fonts")){
+    return {left:btn.offsetLeft+4,top:btn.offsetTop+4,
+            width:Math.max(0,btn.offsetWidth-8),
+            height:Math.max(0,btn.offsetHeight-8)};
   }
   return {left:btn.offsetLeft,top:btn.offsetTop,
           width:btn.offsetWidth,height:btn.offsetHeight};
@@ -12776,7 +12800,7 @@ function syncSilkGroups(prevSilk){
     if(g.box.firstChild!==bubble)
       g.box.insertBefore(bubble,g.box.firstChild);
     if(g.box.classList.contains("group-card")){
-      bubble.style.borderRadius="calc(var(--radius) - 5px)";
+      bubble.style.borderRadius="1.125rem";
     }else try{bubble.style.borderRadius=
       getComputedStyle(active).borderRadius;}catch(e){}
     var geo=silkGeo(g.box,active);
