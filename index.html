@@ -750,11 +750,7 @@ h2.section{font-size:1.375rem;font-weight:700;letter-spacing:-.015em;margin:2rem
   transition:none}
 .tabbar button:active{opacity:1;transform:none}
 .tabbar button[aria-pressed="true"]{color:var(--accent)}
-.tabbar button svg{width:1.625rem;height:1.625rem;
-  transform:scale(calc(1 + var(--prox,0)*.16)) translateY(calc(var(--prox,0)*-.0625rem));
-  transform-origin:50% 60%}
-.tabbar button span{transform:scale(calc(1 + var(--prox,0)*.06));transform-origin:50% 0}
-.tabbar button{color:color-mix(in srgb,var(--accent) calc(var(--prox,0)*100%),var(--dim))}
+.tabbar button svg{width:1.625rem;height:1.625rem}
 .eta-bar{position:fixed;z-index:49;left:50%;transform:translateX(-50%);
   width:min(38rem,calc(100% - 2rem));border-radius:1.375rem;overflow:hidden;
   background:linear-gradient(135deg,rgba(255,255,255,.66),rgba(255,255,255,.34) 55%,rgba(255,255,255,.48));
@@ -1490,6 +1486,20 @@ main.swap-l .title-row,main.swap-l .panel,main.swap-l .stop-list{animation-durat
 @media (prefers-reduced-motion:reduce){
   .silk-bubble,.dir-tabs .seg-thumb{transition:none}
   main.page-enter-tab-r,main.page-enter-tab-l{animation:none}}
+/* 3.34 settings reliability: no bubble, no row flash, no scale —
+   tap selects instantly, checkmark pops, scroll never captured. */
+.group-card{position:relative}
+.group-card>.silk-bubble{border-radius:calc(var(--radius) - 5px);
+  background:linear-gradient(155deg,rgba(var(--tint-rgb),.34),rgba(255,255,255,.62) 55%,rgba(var(--tint-rgb),.24));
+  border:1px solid rgba(255,255,255,.85);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,1),0 2px 10px rgba(0,0,0,.08)}
+:root[data-theme="dark"] .group-card>.silk-bubble{
+  background:linear-gradient(155deg,rgba(var(--tint-rgb),.32),rgba(255,255,255,.16) 55%,rgba(var(--tint-rgb),.22));
+  border-color:rgba(255,255,255,.38)}
+.setting-row.just-selected{animation:none}
+.setting-row:active:not(:disabled){transform:none;opacity:1;filter:none;
+  background:var(--fill)}
+.group-card.silk-group>button.setting-row[aria-pressed="true"]{color:var(--accent)}
 </style>
 </head>
 <body>
@@ -2779,7 +2789,7 @@ function loadColorPref(){
   return COLOR_OPTIONS.indexOf(v)>0?v:"default";
 }
 var ROUTES_UPDATED_KEY="hkbus.routesUpdated.v1";
-var APP_VERSION="3.33";
+var APP_VERSION="3.34";
 function loadRoutesUpdated(){
   var v=lsGet(ROUTES_UPDATED_KEY);
   return (v&&v.at)?v:null;
@@ -11336,9 +11346,8 @@ function activateTab(tab,fromDrag){
     else setTimeout(warm,600);
   }
 }
-/* Liquid Glass motion like Instagram iOS: bubble stretches with
-   velocity, squashes slightly, icons magnify by proximity, spring
-   settles with a whisper of overshoot, clamped inside the bar. Dragging moves it 1:1 with the
+/* Liquid Glass bottom bar (3.32 behaviour, restored in 3.34):
+   bubble glides on a spring, clamped inside the bar. Dragging moves it 1:1 with the
    finger (keeping the grab offset so it never jumps); releasing, or
    tapping another tab, glides it to the target on a critically
    damped spring (no overshoot). The bar node lives outside #app and
@@ -11391,23 +11400,9 @@ function paintGlassTab(){
   /* Transform only, and only when it actually changed. The bubble is
      a single solid layer (no backdrop-filter of its own), so moving
      it is a compositor-only update. */
-  var vel=glassTab.vel||0;
-  var stretch=Math.min(.26,Math.abs(vel)*.055+(glassTab.dragging?.07:0));
-  var room=vel<0?glassTab.pos:(3-glassTab.pos);
-  stretch=Math.min(stretch,Math.max(0,room));
-  var squash=Math.min(.16,stretch*.45);
-  var anchor=vel<-.05?"100% 50%":"0% 50%";
-  bubble.style.transformOrigin=anchor;
-  var transform="translate3d("+(glassTab.pos*glassTab.tabW).toFixed(2)+"px,0,0) scale("+(1+stretch).toFixed(3)+","+(1-squash).toFixed(3)+")";
-  var bar2=glassTab.barEl;
-  if(bar2){
-    var btns=bar2.querySelectorAll("button[data-tab]");
-    for(var bi=0;bi<btns.length;bi++){
-      var prox=Math.max(0,1-Math.abs(glassTab.pos-bi));
-      prox=prox*prox*(3-2*prox);
-      btns[bi].style.setProperty("--prox",prox.toFixed(3));
-    }
-  }
+  /* 3.34: bottom bar reverted to the 3.32 feel Candy asked for —
+     plain bubble glide, no stretch/squash, no icon magnification. */
+  var transform="translate3d("+(glassTab.pos*glassTab.tabW).toFixed(2)+"px,0,0)";
   if(transform===glassTab.lastTransform)return;
   glassTab.lastTransform=transform;
   bubble.style.transform=transform;
@@ -12374,7 +12369,6 @@ function bindDirGlass(box){
       lastX:e.clientX,lastY:e.clientY,lastT:performance.now(),
       velX:0,velY:0,raf:0,px:e.clientX,py:e.clientY,
       scrollY:window.scrollY||0};
-    try{box.setPointerCapture(e.pointerId);}catch(err){}
   });
   function paintDrag(){
     if(!start)return;
@@ -12405,6 +12399,7 @@ function bindDirGlass(box){
     if(!start.dragging){
       start.dragging=true;
       box.classList.add("dragging");
+      try{box.setPointerCapture(e.pointerId);}catch(err){}
       document.body.classList.add("dir-dragging");
       if(typeof resetRubberBounce==="function")resetRubberBounce();
     }
@@ -12534,6 +12529,10 @@ function syncSegmented(prevSeg){
    the selected choice, tap glides it there (FLIP from the captured
    position), drag moves it 1:1 with the finger and release springs
    to the nearest choice with velocity projection. */
+/* 3.34: settings row lists and welcome chips are clean tap-to-select
+   (the silk bubble there intercepted taps, delayed selection by a
+   spring, blocked scroll with pointer capture and ghosted through
+   morph renders). Silk stays only on true segmented/chip controls. */
 var SILK_GROUPS=[
   [".font-size-seg","button"],
   [".color-swatches",".color-swatch"],
@@ -12555,6 +12554,14 @@ function silkContainers(root){
   return out;
 }
 function silkGeo(box,btn){
+  /* Settings rows: bubble inset 5px inside the white card frame,
+     concentric radius (card 28px -> bubble 23px), exactly aligned
+     on every row — never flush/offset against the frame. */
+  if(box.classList.contains("group-card")){
+    return {left:5,top:btn.offsetTop+5,
+            width:Math.max(0,box.clientWidth-10),
+            height:Math.max(0,btn.offsetHeight-10)};
+  }
   return {left:btn.offsetLeft,top:btn.offsetTop,
           width:btn.offsetWidth,height:btn.offsetHeight};
 }
@@ -12587,6 +12594,13 @@ function bindSilkGroup(g){
   if(box.__silkBound)return;
   box.__silkBound=1;
   box.classList.add("silk-group");
+  /* Settings/welcome lists: tap selects instantly (no click delay,
+     no pointer capture, scroll untouched); the glass bubble then
+     springs to the new row in syncSilkGroups. Drag-intercepting
+     these lists was the flash/ghost/overlap chaos. */
+  if(box.classList.contains("group-card")||
+     box.classList.contains("onboard-chips")||
+     box.classList.contains("onboard-fonts"))return;
   var start=null;
   box.addEventListener("click",function(e){
     if(box.__syntheticClick){box.__syntheticClick=0;return;}
@@ -12619,7 +12633,6 @@ function bindSilkGroup(g){
       grabX:e.clientX-tr.left,grabY:e.clientY-tr.top,
       lastX:e.clientX,lastY:e.clientY,lastT:performance.now(),
       velX:0,velY:0,raf:0,px:e.clientX,py:e.clientY};
-    try{box.setPointerCapture(e.pointerId);}catch(err){}
   });
   function nearest(st,cx,cy){
     var best=null,bd=1e18;
@@ -12661,6 +12674,7 @@ function bindSilkGroup(g){
     if(!start.dragging){
       start.dragging=true;
       box.classList.add("silk-dragging");
+      try{box.setPointerCapture(e.pointerId);}catch(err){}
       document.body.classList.add("silk-dragging");
       if(typeof resetRubberBounce==="function")resetRubberBounce();
     }
@@ -12725,7 +12739,9 @@ function syncSilkGroups(prevSilk){
       bubble.setAttribute("aria-hidden","true");
       g.box.insertBefore(bubble,g.box.firstChild);
     }
-    try{bubble.style.borderRadius=
+    if(g.box.classList.contains("group-card")){
+      bubble.style.borderRadius="calc(var(--radius) - 5px)";
+    }else try{bubble.style.borderRadius=
       getComputedStyle(active).borderRadius;}catch(e){}
     var geo=silkGeo(g.box,active);
     var prev=prevSilk?prevSilk[g.key]:null;
