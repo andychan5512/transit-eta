@@ -2,7 +2,7 @@
 
 香港／澳門／英國（倫敦）即時到站 App，支援繁體中文／English／日本語。
 
-☕ 請我飲咖啡 · [TON 捐贈（USDT／Gram）→](#donate)
+☕ 請我飲咖啡 · [捐贈（TON USDT／Gram・Bitcoin）→](#donate)
 
 ## 下載
 
@@ -31,7 +31,7 @@
 
 Live arrival times for Hong Kong / Macau / United Kingdom (London), in Traditional Chinese / English / Japanese.
 
-☕ Buy me a coffee · [Donate via TON (USDT / Gram) →](#donate)
+☕ Buy me a coffee · [Donate (TON USDT / Gram · Bitcoin) →](#donate)
 
 ## Download
 
@@ -60,7 +60,7 @@ Web version limits: official green minibus data has no CORS and Macau live bus p
 
 香港／マカオ／イギリス（ロンドン）のリアルタイム到着アプリ。繁体字中国語／英語／日本語に対応しています。
 
-☕ コーヒーを奢ってください · [TON で寄付（USDT／Gram）→](#donate)
+☕ コーヒーを奢ってください · [寄付（TON USDT／Gram・Bitcoin）→](#donate)
 
 ## ダウンロード
 
@@ -99,7 +99,17 @@ APK はダウンロードしてタップするだけでインストールでき�
 UQAxTxg61J8wApZCkuQyW1LB4KDWRZ9AoqkM538PDK1dlmWP
 ```
 
-⚠️ 只支援 TON 鏈，唔好用其他鏈轉入，否則會遺失。
+⚠️ TON 地址只支援 TON 鏈，唔好用其他鏈轉入，否則會遺失。
+
+亦支援 **Bitcoin（BTC，普通 Bitcoin 鏈）**，掃 QR code 或者複製地址：
+
+<img src="donate-btc-qr.svg" alt="Bitcoin donate QR code" width="220">
+
+```
+14U83hfKZWrwfXatakK19Vys2QBgafLVAf
+```
+
+⚠️ Bitcoin 地址只支援普通 Bitcoin 鏈，唔好用 Lightning 或者 BEP20 等其他鏈轉入，否則會遺失。
 
 ## ☕ Buy me a coffee
 
@@ -111,7 +121,15 @@ If you like this app, you can buy me a coffee to support future updates 🙏
 UQAxTxg61J8wApZCkuQyW1LB4KDWRZ9AoqkM538PDK1dlmWP
 ```
 
-⚠️ TON network only — sending via another network will result in loss of funds.
+⚠️ The TON address is TON network only — sending via another network will result in loss of funds.
+
+**Bitcoin (BTC, standard Bitcoin network)** is also supported. Scan the QR code above or copy the address:
+
+```
+14U83hfKZWrwfXatakK19Vys2QBgafLVAf
+```
+
+⚠️ The Bitcoin address is standard Bitcoin network only — do not send via Lightning, BEP20 or other networks, or funds will be lost.
 
 ## ☕ コーヒーを奢ってください
 
@@ -123,4 +141,12 @@ UQAxTxg61J8wApZCkuQyW1LB4KDWRZ9AoqkM538PDK1dlmWP
 UQAxTxg61J8wApZCkuQyW1LB4KDWRZ9AoqkM538PDK1dlmWP
 ```
 
-⚠️ TON ネットワークのみ対応しています。他のネットワークで送ると資金を失う恐れがあります。
+⚠️ TON アドレスは TON ネットワークのみ対応しています。他のネットワークで送ると資金を失う恐れがあります。
+
+**Bitcoin（BTC、通常の Bitcoin ネットワーク）**にも対応しています。上の QR コードを読み取るか、アドレスをコピーしてください：
+
+```
+14U83hfKZWrwfXatakK19Vys2QBgafLVAf
+```
+
+⚠️ Bitcoin アドレスは通常の Bitcoin ネットワークのみ対応しています。Lightning や BEP20 など他のネットワークで送ると資金を失う恐れがあります。
