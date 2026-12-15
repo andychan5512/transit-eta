@@ -1443,13 +1443,14 @@ body.dir-dragging{overflow:hidden}
    bubble's critically-damped spring (~0.42s settle, no stiff jump,
    no flash). Glass stays readable (3.26), dark stays neutral. */
 :root{--silk:cubic-bezier(.22,1,.36,1)}
-.dir-tabs .seg-thumb{transition:transform .42s var(--silk),width .42s var(--silk),height .42s var(--silk)}
+.dir-tabs{overflow:hidden}
+.dir-tabs .seg-thumb{transition:none}
 .dir-tabs.dragging .seg-thumb{transition:none;will-change:transform}
 .dir-tabs button{transition:color .25s ease}
 .silk-group{position:relative}
 .silk-bubble{position:absolute;left:0;top:0;z-index:0;pointer-events:none;
   border-radius:999px;will-change:transform,width,height;
-  transition:transform .42s var(--silk),width .42s var(--silk),height .42s var(--silk),opacity .2s ease;
+  transition:opacity .2s ease;
   background:linear-gradient(155deg,rgba(var(--tint-rgb),.40),rgba(255,255,255,.68) 55%,rgba(var(--tint-rgb),.30));
   border:1px solid rgba(255,255,255,.88);
   box-shadow:inset 0 1px 0 rgba(255,255,255,1),inset 0 -6px 12px rgba(255,255,255,.22),0 3px 12px rgba(0,0,0,.12)}
@@ -2773,7 +2774,7 @@ function loadColorPref(){
   return COLOR_OPTIONS.indexOf(v)>0?v:"default";
 }
 var ROUTES_UPDATED_KEY="hkbus.routesUpdated.v1";
-var APP_VERSION="3.31";
+var APP_VERSION="3.32";
 function loadRoutesUpdated(){
   var v=lsGet(ROUTES_UPDATED_KEY);
   return (v&&v.at)?v:null;
@@ -11412,8 +11413,8 @@ function glassStep(now){
     glassTab.vel+=accel*h;
     glassTab.pos+=glassTab.vel*h;
   }
-  if(glassTab.pos<-0.08){glassTab.pos=-0.08;glassTab.vel=0;}
-  if(glassTab.pos>3.08){glassTab.pos=3.08;glassTab.vel=0;}
+  if(glassTab.pos<0){glassTab.pos=0;if(glassTab.vel<0)glassTab.vel=0;}
+  if(glassTab.pos>3){glassTab.pos=3;if(glassTab.vel>0)glassTab.vel=0;}
   paintGlassTab();
   var settled=!glassTab.dragging&&
     Math.abs(target-glassTab.pos)<.008&&Math.abs(glassTab.vel)<.12;
@@ -12199,6 +12200,114 @@ function captureMotionPrev(app){
   return prev;
 }
 
+
+/* 3.32 Apple-style bubble physics, shared by every glass selector.
+   One JS spring (response ~0.40s, damping ratio 0.9) carries the
+   bubble with the finger's release velocity, so motion is
+   continuous through the midpoint: released before the midpoint it
+   eases slowly back, past it it accelerates into the next segment.
+   The bubble is rubber-banded only into the container's own
+   padding — it can never leave the frame. Content switches only
+   when the bubble settles, so old/new text never overlap. */
+function bubbleRubber(raw,min,max,allowLo,allowHi){
+  if(raw<min)return min-allowLo*(1-Math.exp(-(min-raw)/26));
+  if(raw>max)return max+allowHi*(1-Math.exp(-(raw-max)/26));
+  return raw;
+}
+function bubbleBounds(boxW,boxH,w,h,btns){
+  var minX=1e9,minY=1e9,maxR=-1e9,maxB=-1e9;
+  btns.forEach(function(b){
+    if(b.left<minX)minX=b.left;
+    if(b.top<minY)minY=b.top;
+    if(b.left+b.w>maxR)maxR=b.left+b.w;
+    if(b.top+b.h>maxB)maxB=b.top+b.h;
+  });
+  var maxX=maxR-w,maxY=maxB-h;
+  if(maxX<minX)maxX=minX;
+  if(maxY<minY)maxY=minY;
+  return {minX:minX,minY:minY,maxX:maxX,maxY:maxY,
+    allowLoX:Math.max(0,Math.min(4,minX)),
+    allowHiX:Math.max(0,Math.min(4,boxW-(maxX+w))),
+    allowLoY:Math.max(0,Math.min(4,minY)),
+    allowHiY:Math.max(0,Math.min(4,boxH-(maxY+h)))};
+}
+function paintBubble(el,x,y,w,h){
+  el.style.width=w+"px";el.style.height=h+"px";
+  el.style.transform="translate3d("+x+"px,"+y+"px,0)";
+}
+function cancelBubbleSpring(el){
+  if(!el)return;
+  el.__springToken=(el.__springToken||0)+1;
+  if(el.__springRaf){cancelAnimationFrame(el.__springRaf);el.__springRaf=0;}
+}
+function springBubble(el,from,to,vel,onDone){
+  cancelBubbleSpring(el);
+  var token=el.__springToken;
+  function finish(){
+    paintBubble(el,to.x,to.y,to.w,to.h);
+    el.style.transition="";
+    if(onDone)onDone();
+  }
+  if(reducedMotion()||typeof requestAnimationFrame!=="function"){
+    finish();return;
+  }
+  el.style.transition="none";
+  var st={x:from.x,y:from.y,w:from.w,h:from.h,
+    vx:vel?Math.max(-1500,Math.min(1500,vel.x||0)):0,
+    vy:vel?Math.max(-1500,Math.min(1500,vel.y||0)):0,
+    vw:0,vh:0};
+  var omega=2*Math.PI/0.40,k=omega*omega,c=2*0.9*omega;
+  var last=performance.now();
+  function step(now){
+    if(el.__springToken!==token)return;
+    var dt=Math.min(.033,Math.max(.001,(now-last)/1000));
+    last=now;
+    var steps=4,h=dt/steps,i;
+    for(i=0;i<steps;i++){
+      st.vx+=(k*(to.x-st.x)-c*st.vx)*h;st.x+=st.vx*h;
+      st.vy+=(k*(to.y-st.y)-c*st.vy)*h;st.y+=st.vy*h;
+      st.vw+=(k*(to.w-st.w)-c*st.vw)*h;st.w+=st.vw*h;
+      st.vh+=(k*(to.h-st.h)-c*st.vh)*h;st.h+=st.vh*h;
+    }
+    paintBubble(el,st.x,st.y,st.w,st.h);
+    if(Math.abs(to.x-st.x)<.5&&Math.abs(to.y-st.y)<.5&&
+       Math.abs(to.w-st.w)<.5&&Math.abs(to.h-st.h)<.5&&
+       Math.abs(st.vx)<10&&Math.abs(st.vy)<10){
+      el.__springRaf=0;finish();return;
+    }
+    el.__springRaf=requestAnimationFrame(step);
+  }
+  el.__springRaf=requestAnimationFrame(step);
+}
+function bubbleNearest(btns,cx,cy){
+  var best=null,bd=1e18;
+  btns.forEach(function(b){
+    var d=Math.pow(cx-b.rcx,2)+Math.pow(cy-b.rcy,2);
+    if(d<bd){bd=d;best=b;}
+  });
+  return best;
+}
+/* Bubble size morphs smoothly between segment sizes as its centre
+   crosses the midpoint — no width jump, no sticking. */
+function bubbleSizeAt(btns,cx,cy){
+  var sw=0,w=0,h=0;
+  btns.forEach(function(b){
+    var d2=Math.pow(cx-b.rcx,2)+Math.pow(cy-b.rcy,2);
+    var weight=1/(d2+Math.pow(Math.max(b.w,b.h)/2,2));
+    sw+=weight;w+=weight*b.w;h+=weight*b.h;
+  });
+  return sw?{w:w/sw,h:h/sw}:{w:btns[0].w,h:btns[0].h};
+}
+function bubbleBtns(box,sel){
+  var br=box.getBoundingClientRect(),btns=[];
+  box.querySelectorAll(sel).forEach(function(b){
+    var r=b.getBoundingClientRect();
+    btns.push({el:b,cx:r.left+r.width/2,cy:r.top+r.height/2,
+      left:r.left-br.left,top:r.top-br.top,w:r.width,h:r.height,
+      rcx:r.left-br.left+r.width/2,rcy:r.top-br.top+r.height/2});
+  });
+  return {br:br,btns:btns};
+}
 /* 3.28 liquid-glass direction bar drag: bubble follows the finger
    like the bottom tab bar, snaps to nearest segment on release.
    Tap still slides via syncSegmented FLIP. No haptics. */
@@ -12209,23 +12318,34 @@ function bindDirGlass(box){
   box.addEventListener("click",function(e){
     if(box.__syntheticClick){box.__syntheticClick=0;return;}
     if(box.__suppressClick){box.__suppressClick=0;
-      e.preventDefault();e.stopPropagation();}
+      e.preventDefault();e.stopPropagation();return;}
+    /* Tap: bubble springs across first, content switches on settle. */
+    var btn=e.target.closest?e.target.closest("button"):null;
+    if(!btn||btn.getAttribute("aria-pressed")==="true"||reducedMotion())return;
+    var thumb=box.querySelector(".seg-thumb");
+    if(!thumb)return;
+    e.preventDefault();e.stopPropagation();
+    var geo=bubbleBtns(box,"button");
+    var target=null;
+    geo.btns.forEach(function(b){if(b.el===btn)target=b;});
+    if(!target)return;
+    var tr=thumb.getBoundingClientRect();
+    springBubble(thumb,
+      {x:tr.left-geo.br.left,y:tr.top-geo.br.top,w:tr.width,h:tr.height},
+      {x:target.left,y:target.top,w:target.w,h:target.h},null,
+      function(){box.__syntheticClick=1;btn.click();});
   },true);
   box.addEventListener("pointerdown",function(e){
     var thumb=box.querySelector(".seg-thumb");
     if(!thumb)return;
+    cancelBubbleSpring(thumb);
     /* Cache all geometry once per press (like the bottom bar):
        pointermove never reads layout, so the drag cannot stutter.
        Grab offset keeps the bubble exactly where the finger caught
        it — no jump to centre under the fingertip. */
     var br=box.getBoundingClientRect();
     var tr=thumb.getBoundingClientRect();
-    var btns=[];
-    box.querySelectorAll("button").forEach(function(b){
-      var r=b.getBoundingClientRect();
-      btns.push({el:b,cx:r.left+r.width/2,cy:r.top+r.height/2,
-        left:r.left-br.left,top:r.top-br.top,w:r.width,h:r.height});
-    });
+    var btns=bubbleBtns(box,"button").btns;
     start={x:e.clientX,y:e.clientY,id:e.pointerId,dragging:false,
       br:br,btns:btns,w:tr.width,h:tr.height,
       bx:tr.left-br.left,by:tr.top-br.top,
@@ -12240,16 +12360,19 @@ function bindDirGlass(box){
     start.raf=0;
     var thumb=box.querySelector(".seg-thumb");
     if(!thumb)return;
-    var x=start.px-start.br.left-start.grabX;
-    var y=start.py-start.br.top-start.grabY;
-    /* Soft rubber-band past the ends instead of a hard clamp. */
-    var maxX=start.br.width-start.w-6,maxY=start.br.height-start.h-6;
-    if(x<6)x=6+(x-6)*.35; if(x>maxX)x=maxX+(x-maxX)*.35;
-    if(y<6)y=6+(y-6)*.35; if(y>maxY)y=maxY+(y-maxY)*.35;
+    var rawX=start.px-start.br.left-start.grabX;
+    var rawY=start.py-start.br.top-start.grabY;
+    var size=bubbleSizeAt(start.btns,rawX+start.w/2,rawY+start.h/2);
+    start.w=size.w;start.h=size.h;
+    /* Rubber-band only into the frame's own padding: the bubble
+       resists at the edge and never leaves the green frame. */
+    var bd=bubbleBounds(start.br.width,start.br.height,
+      start.w,start.h,start.btns);
+    var x=bubbleRubber(rawX,bd.minX,bd.maxX,bd.allowLoX,bd.allowHiX);
+    var y=bubbleRubber(rawY,bd.minY,bd.maxY,bd.allowLoY,bd.allowHiY);
     start.bx=x;start.by=y;
-    thumb.style.width=start.w+"px";thumb.style.height=start.h+"px";
-    thumb.style.transform="translate3d("+x+"px,"+y+"px,0)";
-    var near=nearestCached(start,start.px,start.py);
+    paintBubble(thumb,x,y,start.w,start.h);
+    var near=bubbleNearest(start.btns,x+start.w/2,y+start.h/2);
     start.btns.forEach(function(b){
       b.el.classList.toggle("drag-over",!!near&&b.el===near.el);});
   }
@@ -12271,6 +12394,11 @@ function bindDirGlass(box){
       start.lastX=e.clientX;start.lastY=e.clientY;start.lastT=now;
     }
     start.px=e.clientX;start.py=e.clientY;
+    if(e.getCoalescedEvents){
+      var co=e.getCoalescedEvents();
+      if(co.length){start.px=co[co.length-1].clientX;
+        start.py=co[co.length-1].clientY;}
+    }
     if(!start.raf)start.raf=requestAnimationFrame(paintDrag);
   },{passive:false});
   function nearestCached(st,cx,cy){
@@ -12281,7 +12409,7 @@ function bindDirGlass(box){
     });
     return best;
   }
-  function end(e){
+  function end(e,cancelled){
     if(!start||e.pointerId!==start.id)return;
     var st=start;start=null;
     if(st.raf)cancelAnimationFrame(st.raf);
@@ -12292,25 +12420,32 @@ function bindDirGlass(box){
     if(!st.dragging)return;
     if(e.cancelable)e.preventDefault();
     box.__suppressClick=1;
-    setTimeout(function(){box.__suppressClick=0;},350);
-    /* Release velocity projects the landing spot, like the bottom
-       bar: a flick carries to the next segment, a slow drag snaps
-       to the nearest. Then the bubble springs there (FLIP in
-       syncSegmented continues from the exact release position). */
-    var projX=e.clientX+Math.max(-900,Math.min(900,st.velX))*.07;
-    var projY=e.clientY+Math.max(-900,Math.min(900,st.velY))*.07;
-    var near=nearestCached(st,projX,projY);
+    setTimeout(function(){box.__suppressClick=0;},600);
+    /* Midpoint decides: bubble centre (plus a small velocity
+       projection for flicks) picks the segment. Before the
+       midpoint the spring eases it slowly back; past it, the same
+       spring accelerates it in. Content switches on settle. */
+    var stale=performance.now()-st.lastT>90;
+    var velX=cancelled||stale?0:st.velX;
+    var velY=cancelled||stale?0:st.velY;
+    var cx=st.bx+st.w/2+Math.max(-1200,Math.min(1200,velX))*.06;
+    var cy=st.by+st.h/2+Math.max(-1200,Math.min(1200,velY))*.06;
+    var near=cancelled
+      ?st.btns.filter(function(b){
+          return b.el.getAttribute("aria-pressed")==="true";})[0]
+      :bubbleNearest(st.btns,cx,cy);
     var thumb=box.querySelector(".seg-thumb");
-    if(thumb){
-      thumb.style.width=st.w+"px";thumb.style.height=st.h+"px";
-      thumb.style.transform="translate3d("+st.bx+"px,"+st.by+"px,0)";
-    }
-    if(near&&near.el.getAttribute("aria-pressed")!=="true"){
-      box.__syntheticClick=1;near.el.click();}
-    else syncSegmented(null);
+    if(!thumb||!near){syncSegmented(null);return;}
+    springBubble(thumb,{x:st.bx,y:st.by,w:st.w,h:st.h},
+      {x:near.left,y:near.top,w:near.w,h:near.h},
+      {x:velX,y:velY},function(){
+        if(near.el.getAttribute("aria-pressed")!=="true"){
+          box.__syntheticClick=1;near.el.click();
+        }
+      });
   }
-  box.addEventListener("pointerup",end);
-  box.addEventListener("pointercancel",end);
+  box.addEventListener("pointerup",function(e){end(e,false);});
+  box.addEventListener("pointercancel",function(e){end(e,true);});
 }
 function nearestDirBtn(box,cx,cy){
   var best=null,bd=1e18;
@@ -12352,13 +12487,11 @@ function syncSegmented(prevSeg){
       thumb.style.transition="";
       return;
     }
-    /* FLIP: start the thumb where it was, then let the CSS spring
-       carry it to the newly selected segment. */
-    thumb.style.transition="none";
-    place(prev.geo);
-    void thumb.offsetWidth;
-    thumb.style.transition="";
-    requestAnimationFrame(function(){place(geo);});
+    /* FLIP: start the thumb where it was, then the JS spring
+       carries it to the newly selected segment. */
+    springBubble(thumb,
+      {x:prev.geo.left,y:prev.geo.top,w:prev.geo.width,h:prev.geo.height},
+      {x:geo.left,y:geo.top,w:geo.width,h:geo.height},null,null);
     if(prev.index>=0&&prev.index!==activeIdx&&prev.count===btns.length){
       var oldBtn=btns[prev.index];
       if(oldBtn)oldBtn.style.color="var(--accent)";
@@ -12437,18 +12570,28 @@ function bindSilkGroup(g){
   box.addEventListener("click",function(e){
     if(box.__syntheticClick){box.__syntheticClick=0;return;}
     if(box.__suppressClick){box.__suppressClick=0;
-      e.preventDefault();e.stopPropagation();}
+      e.preventDefault();e.stopPropagation();return;}
+    var btn=e.target.closest?e.target.closest(g.sel):null;
+    if(!btn||btn.getAttribute("aria-pressed")==="true"||reducedMotion())return;
+    var bubble=box.querySelector(":scope > .silk-bubble");
+    if(!bubble)return;
+    e.preventDefault();e.stopPropagation();
+    var geo=bubbleBtns(box,g.sel),target=null;
+    geo.btns.forEach(function(b){if(b.el===btn)target=b;});
+    if(!target)return;
+    var tr=bubble.getBoundingClientRect();
+    springBubble(bubble,
+      {x:tr.left-geo.br.left,y:tr.top-geo.br.top,w:tr.width,h:tr.height},
+      {x:target.left,y:target.top,w:target.w,h:target.h},null,
+      function(){box.__syntheticClick=1;btn.click();});
   },true);
   box.addEventListener("pointerdown",function(e){
     var bubble=box.querySelector(":scope > .silk-bubble");
     if(!bubble)return;
+    cancelBubbleSpring(bubble);
     var br=box.getBoundingClientRect();
     var tr=bubble.getBoundingClientRect();
-    var btns=[];
-    box.querySelectorAll(g.sel).forEach(function(b){
-      var r=b.getBoundingClientRect();
-      btns.push({el:b,cx:r.left+r.width/2,cy:r.top+r.height/2});
-    });
+    var btns=bubbleBtns(box,g.sel).btns;
     start={x:e.clientX,y:e.clientY,id:e.pointerId,dragging:false,
       br:br,btns:btns,w:tr.width,h:tr.height,
       bx:tr.left-br.left,by:tr.top-br.top,
@@ -12470,15 +12613,17 @@ function bindSilkGroup(g){
     start.raf=0;
     var bubble=box.querySelector(":scope > .silk-bubble");
     if(!bubble)return;
-    var x=start.px-start.br.left-start.grabX;
-    var y=start.py-start.br.top-start.grabY;
-    var maxX=start.br.width-start.w,maxY=start.br.height-start.h;
-    if(x<0)x=x*.35; if(x>maxX)x=maxX+(x-maxX)*.35;
-    if(y<0)y=y*.35; if(y>maxY)y=maxY+(y-maxY)*.35;
+    var rawX=start.px-start.br.left-start.grabX;
+    var rawY=start.py-start.br.top-start.grabY;
+    var size=bubbleSizeAt(start.btns,rawX+start.w/2,rawY+start.h/2);
+    start.w=size.w;start.h=size.h;
+    var bd=bubbleBounds(start.br.width,start.br.height,
+      start.w,start.h,start.btns);
+    var x=bubbleRubber(rawX,bd.minX,bd.maxX,bd.allowLoX,bd.allowHiX);
+    var y=bubbleRubber(rawY,bd.minY,bd.maxY,bd.allowLoY,bd.allowHiY);
     start.bx=x;start.by=y;
-    bubble.style.width=start.w+"px";bubble.style.height=start.h+"px";
-    bubble.style.transform="translate3d("+x+"px,"+y+"px,0)";
-    var near=nearest(start,start.px,start.py);
+    paintBubble(bubble,x,y,start.w,start.h);
+    var near=bubbleNearest(start.btns,x+start.w/2,y+start.h/2);
     start.btns.forEach(function(b){
       b.el.classList.toggle("drag-over",!!near&&b.el===near.el);});
   }
@@ -12507,7 +12652,7 @@ function bindSilkGroup(g){
     start.px=e.clientX;start.py=e.clientY;
     if(!start.raf)start.raf=requestAnimationFrame(paint);
   },{passive:false});
-  function end(e){
+  function end(e,cancelled){
     if(!start||e.pointerId!==start.id)return;
     var st=start;start=null;
     if(st.raf)cancelAnimationFrame(st.raf);
@@ -12518,21 +12663,28 @@ function bindSilkGroup(g){
     if(!st.dragging)return;
     if(e.cancelable)e.preventDefault();
     box.__suppressClick=1;
-    setTimeout(function(){box.__suppressClick=0;},350);
-    var projX=e.clientX+Math.max(-900,Math.min(900,st.velX))*.07;
-    var projY=e.clientY+Math.max(-900,Math.min(900,st.velY))*.07;
-    var near=nearest(st,projX,projY);
+    setTimeout(function(){box.__suppressClick=0;},600);
+    var stale=performance.now()-st.lastT>90;
+    var velX=cancelled||stale?0:st.velX;
+    var velY=cancelled||stale?0:st.velY;
+    var cx=st.bx+st.w/2+Math.max(-1200,Math.min(1200,velX))*.06;
+    var cy=st.by+st.h/2+Math.max(-1200,Math.min(1200,velY))*.06;
+    var near=cancelled
+      ?st.btns.filter(function(b){
+          return b.el.getAttribute("aria-pressed")==="true";})[0]
+      :bubbleNearest(st.btns,cx,cy);
     var bubble=box.querySelector(":scope > .silk-bubble");
-    if(bubble){
-      bubble.style.width=st.w+"px";bubble.style.height=st.h+"px";
-      bubble.style.transform="translate3d("+st.bx+"px,"+st.by+"px,0)";
-    }
-    if(near&&near.el.getAttribute("aria-pressed")!=="true"){
-      box.__syntheticClick=1;near.el.click();}
-    else syncSilkGroups(null);
+    if(!bubble||!near){syncSilkGroups(null);return;}
+    springBubble(bubble,{x:st.bx,y:st.by,w:st.w,h:st.h},
+      {x:near.left,y:near.top,w:near.w,h:near.h},
+      {x:velX,y:velY},function(){
+        if(near.el.getAttribute("aria-pressed")!=="true"){
+          box.__syntheticClick=1;near.el.click();
+        }
+      });
   }
-  box.addEventListener("pointerup",end);
-  box.addEventListener("pointercancel",end);
+  box.addEventListener("pointerup",function(e){end(e,false);});
+  box.addEventListener("pointercancel",function(e){end(e,true);});
 }
 function syncSilkGroups(prevSilk){
   silkContainers(document).forEach(function(g){
@@ -12568,11 +12720,9 @@ function syncSilkGroups(prevSilk){
       bubble.style.transition="";
       return;
     }
-    bubble.style.transition="none";
-    silkPlace(bubble,prev.geo);
-    void bubble.offsetWidth;
-    bubble.style.transition="";
-    requestAnimationFrame(function(){silkPlace(bubble,geo);});
+    springBubble(bubble,
+      {x:prev.geo.left,y:prev.geo.top,w:prev.geo.width,h:prev.geo.height},
+      {x:geo.left,y:geo.top,w:geo.width,h:geo.height},null,null);
   });
 }
 function markJustSelected(el,cls){
