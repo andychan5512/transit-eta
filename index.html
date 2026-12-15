@@ -1436,6 +1436,54 @@ body:has(.svc-sheet) .eta-bar,body:has(.onboard-sheet) .eta-bar{display:none!imp
 .dir-tabs:has(>button:nth-of-type(5):last-of-type) button:last-of-type,
 .dir-tabs:has(>button:nth-of-type(7):last-of-type) button:last-of-type{grid-column:1/-1}
 body.dir-dragging{overflow:hidden}
+
+/* 3.31 silky everywhere: every selector shares the bottom bar's
+   physics — bubble follows the finger 1:1, springs to the nearest
+   choice on release, tap glides. Same easing family as the tab
+   bubble's critically-damped spring (~0.42s settle, no stiff jump,
+   no flash). Glass stays readable (3.26), dark stays neutral. */
+:root{--silk:cubic-bezier(.22,1,.36,1)}
+.dir-tabs .seg-thumb{transition:transform .42s var(--silk),width .42s var(--silk),height .42s var(--silk)}
+.dir-tabs.dragging .seg-thumb{transition:none;will-change:transform}
+.dir-tabs button{transition:color .25s ease}
+.silk-group{position:relative}
+.silk-bubble{position:absolute;left:0;top:0;z-index:0;pointer-events:none;
+  border-radius:999px;will-change:transform,width,height;
+  transition:transform .42s var(--silk),width .42s var(--silk),height .42s var(--silk),opacity .2s ease;
+  background:linear-gradient(155deg,rgba(var(--tint-rgb),.40),rgba(255,255,255,.68) 55%,rgba(var(--tint-rgb),.30));
+  border:1px solid rgba(255,255,255,.88);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,1),inset 0 -6px 12px rgba(255,255,255,.22),0 3px 12px rgba(0,0,0,.12)}
+:root[data-theme="dark"] .silk-bubble{
+  background:linear-gradient(155deg,rgba(var(--tint-rgb),.36),rgba(255,255,255,.22) 55%,rgba(var(--tint-rgb),.26));
+  border-color:rgba(255,255,255,.42);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 3px 12px rgba(0,0,0,.42)}
+.silk-group.silk-dragging .silk-bubble{transition:none}
+.silk-group>button{position:relative;z-index:1}
+.silk-group button{transition:color .25s ease,opacity .3s ease,border-color .3s ease,box-shadow .3s ease}
+.font-size-seg.silk-group button[aria-pressed="true"]{background:none;box-shadow:none;color:var(--accent)}
+.onboard-chips.silk-group .onboard-chip[aria-pressed="true"]{background:none;color:var(--accent);border-color:transparent}
+.onboard-fonts.silk-group .onboard-font[aria-pressed="true"]{border-color:transparent;background:none}
+.color-swatches.silk-group .color-swatch .swatch-disc{transition:box-shadow .35s ease,transform .42s var(--silk)}
+.color-swatches.silk-group .color-swatch[aria-pressed="true"] .swatch-disc{transform:scale(1.06)}
+.route-chips.silk-group .route-chip{transition:opacity .35s ease,border-color .35s ease,transform .42s var(--silk)}
+.route-chips.silk-group .route-chip[aria-pressed="true"]{transform:scale(1.04)}
+.group-card.silk-group>button.setting-row[aria-pressed="true"]{color:var(--accent)}
+.silk-group button.drag-over{color:var(--accent)!important;opacity:1!important}
+.silk-group{touch-action:pan-y;-webkit-tap-highlight-color:transparent}
+.silk-group.silk-dragging{touch-action:none;cursor:grabbing}
+body.silk-dragging{overflow:hidden}
+/* Tab/page switch: no ghost overlap — old view is gone (single
+   main), new view settles with a short silk slide at near-full
+   opacity instead of a translucent crossfade over the background. */
+main.page-enter-tab-r{animation:pageTabR .34s var(--silk) both}
+main.page-enter-tab-l{animation:pageTabL .34s var(--silk) both}
+@keyframes pageTabR{from{opacity:.92;transform:translateX(.625rem)}to{opacity:1;transform:none}}
+@keyframes pageTabL{from{opacity:.92;transform:translateX(-.625rem)}to{opacity:1;transform:none}}
+main.swap-r .title-row,main.swap-r .panel,main.swap-r .stop-list,
+main.swap-l .title-row,main.swap-l .panel,main.swap-l .stop-list{animation-duration:.42s;animation-timing-function:var(--silk)}
+@media (prefers-reduced-motion:reduce){
+  .silk-bubble,.dir-tabs .seg-thumb{transition:none}
+  main.page-enter-tab-r,main.page-enter-tab-l{animation:none}}
 </style>
 </head>
 <body>
@@ -2725,7 +2773,7 @@ function loadColorPref(){
   return COLOR_OPTIONS.indexOf(v)>0?v:"default";
 }
 var ROUTES_UPDATED_KEY="hkbus.routesUpdated.v1";
-var APP_VERSION="3.30";
+var APP_VERSION="3.31";
 function loadRoutesUpdated(){
   var v=lsGet(ROUTES_UPDATED_KEY);
   return (v&&v.at)?v:null;
@@ -12116,7 +12164,7 @@ function toggleDiagram(diagram,hide){
   }
 }
 function captureMotionPrev(app){
-  var prev={seg:{},chip:null,journeySel:null,settings:{}};
+  var prev={seg:{},chip:null,journeySel:null,settings:{},silk:{}};
   if(!app)return prev;
   app.querySelectorAll(".dir-tabs[data-seg]").forEach(function(box){
     var btns=box.querySelectorAll("button");
@@ -12139,6 +12187,7 @@ function captureMotionPrev(app){
   app.querySelectorAll(".journey-card").forEach(function(card,i){
     if(card.classList.contains("selected"))prev.journeySel=i;
   });
+  prev.silk=captureSilkPrev(app);
   ["set-theme","set-color","set-font","set-font-size","set-lang","set-passenger"].forEach(function(action){
     var b=app.querySelector('button[data-action="'+action+'"][aria-pressed="true"]');
     prev.settings[action]=b
@@ -12165,17 +12214,49 @@ function bindDirGlass(box){
   box.addEventListener("pointerdown",function(e){
     var thumb=box.querySelector(".seg-thumb");
     if(!thumb)return;
+    /* Cache all geometry once per press (like the bottom bar):
+       pointermove never reads layout, so the drag cannot stutter.
+       Grab offset keeps the bubble exactly where the finger caught
+       it — no jump to centre under the fingertip. */
+    var br=box.getBoundingClientRect();
+    var tr=thumb.getBoundingClientRect();
+    var btns=[];
+    box.querySelectorAll("button").forEach(function(b){
+      var r=b.getBoundingClientRect();
+      btns.push({el:b,cx:r.left+r.width/2,cy:r.top+r.height/2,
+        left:r.left-br.left,top:r.top-br.top,w:r.width,h:r.height});
+    });
     start={x:e.clientX,y:e.clientY,id:e.pointerId,dragging:false,
-      w:thumb.offsetWidth,h:thumb.offsetHeight,
+      br:br,btns:btns,w:tr.width,h:tr.height,
+      bx:tr.left-br.left,by:tr.top-br.top,
+      grabX:e.clientX-tr.left,grabY:e.clientY-tr.top,
+      lastX:e.clientX,lastY:e.clientY,lastT:performance.now(),
+      velX:0,velY:0,raf:0,px:e.clientX,py:e.clientY,
       scrollY:window.scrollY||0};
     try{box.setPointerCapture(e.pointerId);}catch(err){}
   });
+  function paintDrag(){
+    if(!start)return;
+    start.raf=0;
+    var thumb=box.querySelector(".seg-thumb");
+    if(!thumb)return;
+    var x=start.px-start.br.left-start.grabX;
+    var y=start.py-start.br.top-start.grabY;
+    /* Soft rubber-band past the ends instead of a hard clamp. */
+    var maxX=start.br.width-start.w-6,maxY=start.br.height-start.h-6;
+    if(x<6)x=6+(x-6)*.35; if(x>maxX)x=maxX+(x-maxX)*.35;
+    if(y<6)y=6+(y-6)*.35; if(y>maxY)y=maxY+(y-maxY)*.35;
+    start.bx=x;start.by=y;
+    thumb.style.width=start.w+"px";thumb.style.height=start.h+"px";
+    thumb.style.transform="translate3d("+x+"px,"+y+"px,0)";
+    var near=nearestCached(start,start.px,start.py);
+    start.btns.forEach(function(b){
+      b.el.classList.toggle("drag-over",!!near&&b.el===near.el);});
+  }
   box.addEventListener("pointermove",function(e){
     if(!start||e.pointerId!==start.id)return;
     var dx=e.clientX-start.x,dy=e.clientY-start.y;
-    if(!start.dragging&&Math.abs(dx)<7&&Math.abs(dy)<7)return;
-    /* Dragging the bubble owns the gesture: no page scroll, no
-       rubber-band transform, bubble follows the finger 1:1. */
+    if(!start.dragging&&Math.abs(dx)<4&&Math.abs(dy)<4)return;
     if(e.cancelable)e.preventDefault();
     if(!start.dragging){
       start.dragging=true;
@@ -12183,36 +12264,49 @@ function bindDirGlass(box){
       document.body.classList.add("dir-dragging");
       if(typeof resetRubberBounce==="function")resetRubberBounce();
     }
-    if((window.scrollY||0)!==start.scrollY)
-      window.scrollTo(0,start.scrollY);
-    var thumb=box.querySelector(".seg-thumb");
-    if(!thumb)return;
-    var br=box.getBoundingClientRect();
-    var x=e.clientX-br.left-start.w/2,y=e.clientY-br.top-start.h/2;
-    x=Math.max(6,Math.min(x,br.width-start.w-6));
-    y=Math.max(6,Math.min(y,br.height-start.h-6));
-    thumb.style.width=start.w+"px";thumb.style.height=start.h+"px";
-    thumb.style.transform="translate3d("+x+"px,"+y+"px,0) scale(1.03)";
-    var near=nearestDirBtn(box,e.clientX,e.clientY);
-    box.querySelectorAll("button").forEach(function(b){
-      b.classList.toggle("drag-over",b===near);});
+    var now=performance.now(),dt=(now-start.lastT)/1000;
+    if(dt>0.004){
+      start.velX=start.velX*.55+((e.clientX-start.lastX)/dt)*.45;
+      start.velY=start.velY*.55+((e.clientY-start.lastY)/dt)*.45;
+      start.lastX=e.clientX;start.lastY=e.clientY;start.lastT=now;
+    }
+    start.px=e.clientX;start.py=e.clientY;
+    if(!start.raf)start.raf=requestAnimationFrame(paintDrag);
   },{passive:false});
+  function nearestCached(st,cx,cy){
+    var best=null,bd=1e18;
+    st.btns.forEach(function(b){
+      var d=Math.pow(cx-b.cx,2)+Math.pow(cy-b.cy,2);
+      if(d<bd){bd=d;best=b;}
+    });
+    return best;
+  }
   function end(e){
     if(!start||e.pointerId!==start.id)return;
-    var wasDrag=start.dragging;start=null;
+    var st=start;start=null;
+    if(st.raf)cancelAnimationFrame(st.raf);
     box.classList.remove("dragging");
     document.body.classList.remove("dir-dragging");
     box.querySelectorAll("button.drag-over").forEach(function(b){
       b.classList.remove("drag-over");});
-    if(!wasDrag)return;
+    if(!st.dragging)return;
     if(e.cancelable)e.preventDefault();
     box.__suppressClick=1;
     setTimeout(function(){box.__suppressClick=0;},350);
-    var near=nearestDirBtn(box,e.clientX,e.clientY);
+    /* Release velocity projects the landing spot, like the bottom
+       bar: a flick carries to the next segment, a slow drag snaps
+       to the nearest. Then the bubble springs there (FLIP in
+       syncSegmented continues from the exact release position). */
+    var projX=e.clientX+Math.max(-900,Math.min(900,st.velX))*.07;
+    var projY=e.clientY+Math.max(-900,Math.min(900,st.velY))*.07;
+    var near=nearestCached(st,projX,projY);
     var thumb=box.querySelector(".seg-thumb");
-    if(thumb)thumb.style.transform=thumb.style.transform.replace(" scale(1.03)","");
-    if(near&&near.getAttribute("aria-pressed")!=="true"){
-      box.__syntheticClick=1;near.click();}
+    if(thumb){
+      thumb.style.width=st.w+"px";thumb.style.height=st.h+"px";
+      thumb.style.transform="translate3d("+st.bx+"px,"+st.by+"px,0)";
+    }
+    if(near&&near.el.getAttribute("aria-pressed")!=="true"){
+      box.__syntheticClick=1;near.el.click();}
     else syncSegmented(null);
   }
   box.addEventListener("pointerup",end);
@@ -12278,6 +12372,209 @@ function syncSegmented(prevSeg){
     }
   });
 }
+
+/* 3.31 generic silky selectors: settings rows (appearance / fare /
+   region / language / font), colour swatches, font-size segmented,
+   welcome-sheet chips/fonts, MTR/Light Rail line chips. Same physics
+   as the bottom bar and direction bar: a glass bubble sits behind
+   the selected choice, tap glides it there (FLIP from the captured
+   position), drag moves it 1:1 with the finger and release springs
+   to the nearest choice with velocity projection. */
+var SILK_GROUPS=[
+  [".font-size-seg","button"],
+  [".color-swatches",".color-swatch"],
+  [".route-chips",".route-chip"],
+  [".onboard-chips",".onboard-chip"],
+  [".onboard-fonts",".onboard-font"],
+  [".group-card",":scope > button.setting-row[aria-pressed]"]
+];
+function silkContainers(root){
+  var out=[];
+  SILK_GROUPS.forEach(function(spec){
+    (root||document).querySelectorAll(spec[0]).forEach(function(box){
+      var btns=box.querySelectorAll(spec[1]);
+      if(btns.length<2)return;
+      var key=spec[0]+"|"+(btns[0].getAttribute("data-action")||"");
+      out.push({box:box,btns:Array.prototype.slice.call(btns),key:key});
+    });
+  });
+  return out;
+}
+function silkGeo(box,btn){
+  return {left:btn.offsetLeft,top:btn.offsetTop,
+          width:btn.offsetWidth,height:btn.offsetHeight};
+}
+function captureSilkPrev(app){
+  var prev={};
+  if(!app)return prev;
+  silkContainers(app).forEach(function(g){
+    var bubble=g.box.querySelector(":scope > .silk-bubble");
+    var idx=-1;
+    g.btns.forEach(function(b,i){
+      if(b.getAttribute("aria-pressed")==="true")idx=i;});
+    var geo=null;
+    if(bubble&&bubble.offsetWidth){
+      var br=g.box.getBoundingClientRect();
+      var tr=bubble.getBoundingClientRect();
+      geo={left:tr.left-br.left,top:tr.top-br.top,
+           width:tr.width,height:tr.height};
+    }else if(idx>=0)geo=silkGeo(g.box,g.btns[idx]);
+    prev[g.key]={index:idx,count:g.btns.length,geo:geo};
+  });
+  return prev;
+}
+function silkPlace(bubble,g){
+  bubble.style.width=g.width+"px";
+  bubble.style.height=g.height+"px";
+  bubble.style.transform="translate3d("+g.left+"px,"+g.top+"px,0)";
+}
+function bindSilkGroup(g){
+  var box=g.box;
+  if(box.__silkBound)return;
+  box.__silkBound=1;
+  box.classList.add("silk-group");
+  var start=null;
+  box.addEventListener("click",function(e){
+    if(box.__syntheticClick){box.__syntheticClick=0;return;}
+    if(box.__suppressClick){box.__suppressClick=0;
+      e.preventDefault();e.stopPropagation();}
+  },true);
+  box.addEventListener("pointerdown",function(e){
+    var bubble=box.querySelector(":scope > .silk-bubble");
+    if(!bubble)return;
+    var br=box.getBoundingClientRect();
+    var tr=bubble.getBoundingClientRect();
+    var btns=[];
+    box.querySelectorAll(g.sel).forEach(function(b){
+      var r=b.getBoundingClientRect();
+      btns.push({el:b,cx:r.left+r.width/2,cy:r.top+r.height/2});
+    });
+    start={x:e.clientX,y:e.clientY,id:e.pointerId,dragging:false,
+      br:br,btns:btns,w:tr.width,h:tr.height,
+      bx:tr.left-br.left,by:tr.top-br.top,
+      grabX:e.clientX-tr.left,grabY:e.clientY-tr.top,
+      lastX:e.clientX,lastY:e.clientY,lastT:performance.now(),
+      velX:0,velY:0,raf:0,px:e.clientX,py:e.clientY};
+    try{box.setPointerCapture(e.pointerId);}catch(err){}
+  });
+  function nearest(st,cx,cy){
+    var best=null,bd=1e18;
+    st.btns.forEach(function(b){
+      var d=Math.pow(cx-b.cx,2)+Math.pow(cy-b.cy,2);
+      if(d<bd){bd=d;best=b;}
+    });
+    return best;
+  }
+  function paint(){
+    if(!start)return;
+    start.raf=0;
+    var bubble=box.querySelector(":scope > .silk-bubble");
+    if(!bubble)return;
+    var x=start.px-start.br.left-start.grabX;
+    var y=start.py-start.br.top-start.grabY;
+    var maxX=start.br.width-start.w,maxY=start.br.height-start.h;
+    if(x<0)x=x*.35; if(x>maxX)x=maxX+(x-maxX)*.35;
+    if(y<0)y=y*.35; if(y>maxY)y=maxY+(y-maxY)*.35;
+    start.bx=x;start.by=y;
+    bubble.style.width=start.w+"px";bubble.style.height=start.h+"px";
+    bubble.style.transform="translate3d("+x+"px,"+y+"px,0)";
+    var near=nearest(start,start.px,start.py);
+    start.btns.forEach(function(b){
+      b.el.classList.toggle("drag-over",!!near&&b.el===near.el);});
+  }
+  box.addEventListener("pointermove",function(e){
+    if(!start||e.pointerId!==start.id)return;
+    var dx=e.clientX-start.x,dy=e.clientY-start.y;
+    if(!start.dragging&&Math.abs(dx)<5&&Math.abs(dy)<5)return;
+    /* Only own the gesture once it is clearly a selector drag;
+       vertical page scroll through settings rows still works
+       until the drag locks in horizontally or on a chip row. */
+    if(!start.dragging&&Math.abs(dy)>Math.abs(dx)*1.6&&
+       box.classList.contains("group-card")){start=null;return;}
+    if(e.cancelable)e.preventDefault();
+    if(!start.dragging){
+      start.dragging=true;
+      box.classList.add("silk-dragging");
+      document.body.classList.add("silk-dragging");
+      if(typeof resetRubberBounce==="function")resetRubberBounce();
+    }
+    var now=performance.now(),dt=(now-start.lastT)/1000;
+    if(dt>0.004){
+      start.velX=start.velX*.55+((e.clientX-start.lastX)/dt)*.45;
+      start.velY=start.velY*.55+((e.clientY-start.lastY)/dt)*.45;
+      start.lastX=e.clientX;start.lastY=e.clientY;start.lastT=now;
+    }
+    start.px=e.clientX;start.py=e.clientY;
+    if(!start.raf)start.raf=requestAnimationFrame(paint);
+  },{passive:false});
+  function end(e){
+    if(!start||e.pointerId!==start.id)return;
+    var st=start;start=null;
+    if(st.raf)cancelAnimationFrame(st.raf);
+    box.classList.remove("silk-dragging");
+    document.body.classList.remove("silk-dragging");
+    box.querySelectorAll("button.drag-over").forEach(function(b){
+      b.classList.remove("drag-over");});
+    if(!st.dragging)return;
+    if(e.cancelable)e.preventDefault();
+    box.__suppressClick=1;
+    setTimeout(function(){box.__suppressClick=0;},350);
+    var projX=e.clientX+Math.max(-900,Math.min(900,st.velX))*.07;
+    var projY=e.clientY+Math.max(-900,Math.min(900,st.velY))*.07;
+    var near=nearest(st,projX,projY);
+    var bubble=box.querySelector(":scope > .silk-bubble");
+    if(bubble){
+      bubble.style.width=st.w+"px";bubble.style.height=st.h+"px";
+      bubble.style.transform="translate3d("+st.bx+"px,"+st.by+"px,0)";
+    }
+    if(near&&near.el.getAttribute("aria-pressed")!=="true"){
+      box.__syntheticClick=1;near.el.click();}
+    else syncSilkGroups(null);
+  }
+  box.addEventListener("pointerup",end);
+  box.addEventListener("pointercancel",end);
+}
+function syncSilkGroups(prevSilk){
+  silkContainers(document).forEach(function(g){
+    g.sel=SILK_GROUPS.filter(function(spec){
+      return g.box.matches(spec[0]);})[0][1];
+    bindSilkGroup(g);
+    if(g.box.classList.contains("silk-dragging"))return;
+    var active=null,activeIdx=-1;
+    g.btns.forEach(function(b,i){
+      if(b.getAttribute("aria-pressed")==="true"){active=b;activeIdx=i;}
+    });
+    if(!active)return;
+    var bubble=g.box.querySelector(":scope > .silk-bubble");
+    if(!bubble){
+      bubble=document.createElement("span");
+      bubble.className="silk-bubble";
+      bubble.setAttribute("aria-hidden","true");
+      g.box.insertBefore(bubble,g.box.firstChild);
+    }
+    try{bubble.style.borderRadius=
+      getComputedStyle(active).borderRadius;}catch(e){}
+    var geo=silkGeo(g.box,active);
+    var prev=prevSilk?prevSilk[g.key]:null;
+    var moved=prev&&prev.geo&&prev.count===g.btns.length&&
+      (Math.abs(prev.geo.left-geo.left)>1||
+       Math.abs(prev.geo.top-geo.top)>1||
+       Math.abs(prev.geo.width-geo.width)>1||
+       Math.abs(prev.geo.height-geo.height)>1);
+    if(!moved||reducedMotion()){
+      bubble.style.transition="none";
+      silkPlace(bubble,geo);
+      void bubble.offsetWidth;
+      bubble.style.transition="";
+      return;
+    }
+    bubble.style.transition="none";
+    silkPlace(bubble,prev.geo);
+    void bubble.offsetWidth;
+    bubble.style.transition="";
+    requestAnimationFrame(function(){silkPlace(bubble,geo);});
+  });
+}
 function markJustSelected(el,cls){
   if(!el)return;
   el.classList.remove(cls);
@@ -12307,13 +12604,14 @@ function applyMotion(app,prev){
   }
   motion.first=false;
   syncSegmented(prev?prev.seg:null);
+  syncSilkGroups(prev?prev.silk:null);
   if(pending&&pending.type==="direction"&&main&&!reducedMotion()){
     var dx=(pending.dir<0?-14:14);
     main.querySelectorAll(".title-row,.panel,.stop-list,.fare-box").forEach(function(el){
       if(el.animate)el.animate(
-        [{opacity:.25,transform:"translate3d("+dx+"px,0,0)"},
+        [{opacity:.55,transform:"translate3d("+dx+"px,0,0)"},
          {opacity:1,transform:"translate3d(0,0,0)"}],
-        {duration:300,easing:"cubic-bezier(.22,1,.36,1)"});
+        {duration:420,easing:"cubic-bezier(.22,1,.36,1)"});
     });
   }
 
@@ -12567,6 +12865,7 @@ function morphAttrs(oldEl,newEl){
       /* Keep live inline geometry the renderer does not own:
          segmented thumb position, rubber-band transform. */
       if(name==="style"&&(oldEl.classList.contains("seg-thumb")||
+         oldEl.classList.contains("silk-bubble")||
          oldEl.classList.contains("row-removing")||
          oldEl.tagName==="MAIN"))continue;
       oldEl.removeAttribute(name);
