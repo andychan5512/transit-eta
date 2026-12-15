@@ -2567,7 +2567,7 @@ function loadColorPref(){
   return COLOR_OPTIONS.indexOf(v)>0?v:"default";
 }
 var ROUTES_UPDATED_KEY="hkbus.routesUpdated.v1";
-var APP_VERSION="3.22";
+var APP_VERSION="3.23";
 function loadRoutesUpdated(){
   var v=lsGet(ROUTES_UPDATED_KEY);
   return (v&&v.at)?v:null;
@@ -7698,7 +7698,7 @@ function homeRoutesInnerHtml(){
            destTc:"",destEn:"",regions:null};
       }
       var routeLabel=routeLabelOf(r.operator,r.route);
-      return '<div class="recent-row" data-operator="'+esc(r.operator)+
+      return '<div class="recent-row" data-key="recent:'+esc(r.operator)+":"+esc(r.route)+":"+esc(recentVariantKey(r.variant))+'" data-operator="'+esc(r.operator)+
         '" data-route="'+esc(r.route)+'">'+suggestionRowHtml(entry)+
         '<button type="button" class="recent-remove" data-action="remove-recent"'+
         ' data-operator="'+esc(r.operator)+'" data-route="'+esc(r.route)+
@@ -7752,10 +7752,12 @@ function refreshHomeRoutesBox(){
    and animates the section height when the last row swaps to
    the empty hint so content below glides instead of jumping.
    overflow-anchor:none (CSS) stops the browser fighting us. */
+var rowDeletionActive=0,rowDeletionRenderPending=false;
 function collapseRowNoShake(row,onRemoved){
   if(!row){if(onRemoved)onRemoved();return;}
   if(row.dataset.removing)return;
   row.dataset.removing="1";
+  rowDeletionActive++;
   var locked=document.documentElement.classList.contains("locked");
   var scroller=locked?appEl():
     (document.scrollingElement||document.documentElement);
@@ -7772,6 +7774,7 @@ function collapseRowNoShake(row,onRemoved){
       scroller.scrollTop=top;
   }
   function finish(){
+    rowDeletionActive=Math.max(0,rowDeletionActive-1);
     var parent=row.parentNode;
     var container=row.closest?row.closest("section"):parent;
     var hBefore=container?container.getBoundingClientRect().height:0;
@@ -7796,6 +7799,10 @@ function collapseRowNoShake(row,onRemoved){
         setTimeout(clear,360);
       }
     }
+    if(!rowDeletionActive&&rowDeletionRenderPending){
+      rowDeletionRenderPending=false;
+      setTimeout(function(){render();},30);
+    }
     if(keyboardFocus&&parent){
       var next=parent.querySelector(
         ".recent-remove,.fav-star,button");
@@ -7811,12 +7818,17 @@ function collapseRowNoShake(row,onRemoved){
   row.style.overflow="hidden";
   row.style.pointerEvents="none";
   row.style.willChange="height,opacity";
+  var cs=getComputedStyle(row);
   var anim=row.animate(
-    [{height:h+"px",opacity:1,marginBottom:"0px"},
-     {height:"0px",opacity:0,marginBottom:"-0.625rem"}],
+    [{height:h+"px",opacity:1,marginBottom:cs.marginBottom,
+      paddingTop:cs.paddingTop,paddingBottom:cs.paddingBottom},
+     {height:"0px",opacity:0,marginBottom:"0px",
+      paddingTop:"0px",paddingBottom:"0px"}],
     {duration:260,easing:"cubic-bezier(.32,.72,0,1)",
      fill:"forwards"});
   var done=false;
+  (function pinLoop(){if(done)return;pin();
+    requestAnimationFrame(pinLoop);})();
   function complete(){if(!done){done=true;finish();}}
   anim.onfinish=complete;
   anim.oncancel=complete;
@@ -12266,6 +12278,7 @@ function morphAttrs(oldEl,newEl){
       /* Keep live inline geometry the renderer does not own:
          segmented thumb position, rubber-band transform. */
       if(name==="style"&&(oldEl.classList.contains("seg-thumb")||
+         oldEl.classList.contains("row-removing")||
          oldEl.tagName==="MAIN"))continue;
       oldEl.removeAttribute(name);
     }
@@ -12353,6 +12366,10 @@ function scheduleRender(){
   });
 }
 function render(){
+  if(typeof rowDeletionActive!=="undefined"&&rowDeletionActive>0&&
+     !motion.pending&&!motion.first){
+    rowDeletionRenderPending=true;return;
+  }
   if(typeof favDragState!=="undefined"&&favDragState&&
      state.view.name==="favourites")return;
   scheduleSaveUIState();
