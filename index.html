@@ -1552,6 +1552,19 @@ main.swap-r .panel,main.swap-l .panel,
 .station-enter .platform-block,.detail-enter .eta-block,
 .notice.notice-enter,.err,.fare-amount.pop-in{animation:none!important}
 
+
+/* 3.41 direction-switch overlap frames (Candy video 22:33 259X):
+   content swaps in ONE atomic render the moment a direction is
+   chosen; only the glass bubble springs (transform, own layer).
+   No content animation/transition of any kind on switch — title,
+   subtitle, boarding, fare, stop list, eta bar never slide, fade
+   or scale, so old+new text can never share a frame. */
+main,main .title-row,main .panel,main .stop-list,main .stop-btn,
+main .card,main .suggestion,main .station-result,main .route-chip,
+.eta-bar,.eta-bar *{animation:none!important}
+main .title-row,main .panel,main .stop-list,main .stop-btn,
+main .card,.eta-bar{transition:none!important}
+.dir-tabs .seg-thumb{transition:none!important;will-change:transform}
 </style>
 </head>
 <body>
@@ -2841,7 +2854,7 @@ function loadColorPref(){
   return COLOR_OPTIONS.indexOf(v)>0?v:"default";
 }
 var ROUTES_UPDATED_KEY="hkbus.routesUpdated.v1";
-var APP_VERSION="3.40";
+var APP_VERSION="3.41";
 function loadRoutesUpdated(){
   var v=lsGet(ROUTES_UPDATED_KEY);
   return (v&&v.at)?v:null;
@@ -12184,8 +12197,9 @@ function animateThemeChange(apply){
   },560);
 }
 function animateBoxHeight(box,update){
+  /* 3.41: no WAAPI height animation on content (overlap frames). */
+  update();return;
   if(!box){update();return;}
-  if(reducedMotion()||!box.animate){update();return;}
   var oldH=box.offsetHeight;
   update();
   var newH=box.offsetHeight;
@@ -12197,6 +12211,7 @@ function animateBoxHeight(box,update){
   anim.onfinish=anim.oncancel=function(){box.style.overflow="";};
 }
 function expandEl(el){
+  return; /* 3.41: no WAAPI expand on content */
   if(!el||reducedMotion()||!el.animate)return;
   var h=el.offsetHeight;
   if(!h)return;
@@ -12215,10 +12230,7 @@ function toggleDiagram(diagram,hide){
   if(!diagram)return;
   var hidden=diagram.classList.contains("hidden");
   if(hide===hidden)return;
-  if(reducedMotion()||!diagram.animate){
-    diagram.classList.toggle("hidden",hide);
-    return;
-  }
+  diagram.classList.toggle("hidden",hide);return; /* 3.41 atomic */
   if(diagram.getAnimations)diagram.getAnimations().forEach(function(a){a.cancel();});
   diagram.style.overflow="hidden";
   if(hide){
@@ -12395,21 +12407,14 @@ function bindDirGlass(box){
     if(box.__syntheticClick){box.__syntheticClick=0;return;}
     if(box.__suppressClick){box.__suppressClick=0;
       e.preventDefault();e.stopPropagation();return;}
-    /* Tap: bubble springs across first, content switches on settle. */
+    /* 3.41 Tap: content switches IMMEDIATELY in one atomic render;
+       the bubble springs in the new DOM from its captured old
+       position (syncSegmented FLIP). Delaying the switch until
+       bubble settle left old title/subtitle under a moved bubble
+       and a second render on settle — the overlap frames. */
     var btn=e.target.closest?e.target.closest("button"):null;
-    if(!btn||btn.getAttribute("aria-pressed")==="true"||reducedMotion())return;
-    var thumb=box.querySelector(".seg-thumb");
-    if(!thumb)return;
-    e.preventDefault();e.stopPropagation();
-    var geo=bubbleBtns(box,"button");
-    var target=null;
-    geo.btns.forEach(function(b){if(b.el===btn)target=b;});
-    if(!target)return;
-    var tr=thumb.getBoundingClientRect();
-    springBubble(thumb,
-      {x:tr.left-geo.br.left,y:tr.top-geo.br.top,w:tr.width,h:tr.height},
-      {x:target.left,y:target.top,w:target.w,h:target.h},null,
-      function(){box.__syntheticClick=1;btn.click();});
+    if(!btn||btn.getAttribute("aria-pressed")==="true")return;
+    window.__dirSwitchAt=Date.now();
   },true);
   box.addEventListener("pointerdown",function(e){
     var thumb=box.querySelector(".seg-thumb");
@@ -12512,13 +12517,16 @@ function bindDirGlass(box){
       :bubbleNearest(st.btns,cx,cy);
     var thumb=box.querySelector(".seg-thumb");
     if(!thumb||!near){syncSegmented(null);return;}
-    springBubble(thumb,{x:st.bx,y:st.by,w:st.w,h:st.h},
-      {x:near.left,y:near.top,w:near.w,h:near.h},
-      {x:velX,y:velY},function(){
-        if(near.el.getAttribute("aria-pressed")!=="true"){
-          box.__syntheticClick=1;near.el.click();
-        }
-      });
+    /* 3.41: switch now, once. New render FLIP-springs the bubble
+       from the captured drag position; no settle re-render. */
+    if(near.el.getAttribute("aria-pressed")!=="true"){
+      window.__dirSwitchAt=Date.now();
+      box.__syntheticClick=1;near.el.click();
+    }else{
+      springBubble(thumb,{x:st.bx,y:st.by,w:st.w,h:st.h},
+        {x:near.left,y:near.top,w:near.w,h:near.h},
+        {x:velX,y:velY},null);
+    }
   }
   box.addEventListener("pointerup",function(e){end(e,false);});
   box.addEventListener("pointercancel",function(e){end(e,true);});
@@ -12679,18 +12687,8 @@ function bindSilkGroup(g){
     if(box.__suppressClick){box.__suppressClick=0;
       e.preventDefault();e.stopPropagation();return;}
     var btn=e.target.closest?e.target.closest(g.sel):null;
-    if(!btn||btn.getAttribute("aria-pressed")==="true"||reducedMotion())return;
-    var bubble=box.querySelector(":scope > .silk-bubble");
-    if(!bubble)return;
-    e.preventDefault();e.stopPropagation();
-    var geo=bubbleBtns(box,g.sel),target=null;
-    geo.btns.forEach(function(b){if(b.el===btn)target=b;});
-    if(!target)return;
-    var tr=bubble.getBoundingClientRect();
-    springBubble(bubble,
-      {x:tr.left-geo.br.left,y:tr.top-geo.br.top,w:tr.width,h:tr.height},
-      {x:target.left,y:target.top,w:target.w,h:target.h},null,
-      function(){box.__syntheticClick=1;btn.click();});
+    if(!btn||btn.getAttribute("aria-pressed")==="true")return;
+    window.__dirSwitchAt=Date.now(); /* 3.41 immediate atomic switch */
   },true);
   box.addEventListener("pointerdown",function(e){
     var bubble=box.querySelector(":scope > .silk-bubble");
@@ -12782,13 +12780,14 @@ function bindSilkGroup(g){
       :bubbleNearest(st.btns,cx,cy);
     var bubble=box.querySelector(":scope > .silk-bubble");
     if(!bubble||!near){syncSilkGroups(null);return;}
-    springBubble(bubble,{x:st.bx,y:st.by,w:st.w,h:st.h},
-      {x:near.left,y:near.top,w:near.w,h:near.h},
-      {x:velX,y:velY},function(){
-        if(near.el.getAttribute("aria-pressed")!=="true"){
-          box.__syntheticClick=1;near.el.click();
-        }
-      });
+    if(near.el.getAttribute("aria-pressed")!=="true"){
+      window.__dirSwitchAt=Date.now();
+      box.__syntheticClick=1;near.el.click();
+    }else{
+      springBubble(bubble,{x:st.bx,y:st.by,w:st.w,h:st.h},
+        {x:near.left,y:near.top,w:near.w,h:near.h},
+        {x:velX,y:velY},null);
+    }
   }
   box.addEventListener("pointerup",function(e){end(e,false);});
   box.addEventListener("pointercancel",function(e){end(e,true);});
@@ -12860,13 +12859,8 @@ function applyMotion(app,prev){
   motion.pending=null;
   var main=app.querySelector("main");
   if(main){
-    if(motion.first)main.classList.add("page-enter-fade");
+    if(false){} /* 3.41: no page-enter animation classes */
     else if(pending){
-      if(pending.type==="push")main.classList.add("page-enter-push");
-      else if(pending.type==="pop")main.classList.add("page-enter-pop");
-      else if(pending.type==="tab"){
-        main.classList.add(pending.dir<0?"page-enter-tab-l":"page-enter-tab-r");
-      }
       if(view==="settings"){
         var settings=main.querySelector(".settings");
         if(settings)settings.classList.add("settings-enter");
@@ -13152,6 +13146,14 @@ function scheduleRender(){
   });
 }
 function render(){
+  /* 3.41: an ETA auto-refresh landing mid direction-switch must
+     not re-render over the switch frame; defer it briefly. */
+  if(typeof etaPatchDepth!=="undefined"&&etaPatchDepth>0&&
+     window.__dirSwitchAt&&Date.now()-window.__dirSwitchAt<600&&
+     !motion.pending){
+    setTimeout(function(){render();},650-(Date.now()-window.__dirSwitchAt));
+    return;
+  }
   if(typeof rowDeletionActive!=="undefined"&&rowDeletionActive>0&&
      !motion.pending&&!motion.first){
     rowDeletionRenderPending=true;return;
