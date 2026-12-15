@@ -1423,6 +1423,19 @@ body:has(.svc-sheet) .eta-bar,body:has(.onboard-sheet) .eta-bar{display:none!imp
 .dir-tabs .dir-sub{display:block;margin-top:.125rem;font-size:.6875rem;font-weight:600;opacity:.75;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (prefers-reduced-motion:reduce){.dir-tabs .seg-thumb{transition:none}}
+
+/* 3.29 direction bar: drag must never move the page, variants uniform.
+   touch-action:none stops the browser turning the drag into a page
+   scroll; grid rows equal height; the old 3.27 nth-child span rule
+   (thumb span shifts child counting) made the 4th variant full-width. */
+.dir-tabs{touch-action:none;grid-auto-rows:1fr;align-items:stretch}
+.dir-tabs button{height:100%;min-height:3.25rem;max-height:none}
+.dir-tabs button:last-child:nth-child(odd),
+.dir-tabs button:last-of-type:nth-of-type(odd){grid-column:auto}
+.dir-tabs:has(>button:nth-of-type(3):last-of-type) button:last-of-type,
+.dir-tabs:has(>button:nth-of-type(5):last-of-type) button:last-of-type,
+.dir-tabs:has(>button:nth-of-type(7):last-of-type) button:last-of-type{grid-column:1/-1}
+body.dir-dragging{overflow:hidden}
 </style>
 </head>
 <body>
@@ -2712,7 +2725,7 @@ function loadColorPref(){
   return COLOR_OPTIONS.indexOf(v)>0?v:"default";
 }
 var ROUTES_UPDATED_KEY="hkbus.routesUpdated.v1";
-var APP_VERSION="3.28";
+var APP_VERSION="3.29";
 function loadRoutesUpdated(){
   var v=lsGet(ROUTES_UPDATED_KEY);
   return (v&&v.at)?v:null;
@@ -12131,16 +12144,27 @@ function bindDirGlass(box){
     var thumb=box.querySelector(".seg-thumb");
     if(!thumb)return;
     start={x:e.clientX,y:e.clientY,id:e.pointerId,dragging:false,
-      w:thumb.offsetWidth,h:thumb.offsetHeight};
+      w:thumb.offsetWidth,h:thumb.offsetHeight,
+      scrollY:window.scrollY||0};
+    try{box.setPointerCapture(e.pointerId);}catch(err){}
   });
   box.addEventListener("pointermove",function(e){
     if(!start||e.pointerId!==start.id)return;
     var dx=e.clientX-start.x,dy=e.clientY-start.y;
-    if(!start.dragging&&Math.abs(dx)<9&&Math.abs(dy)<9)return;
-    if(!start.dragging&&Math.abs(dy)>Math.abs(dx)*1.6){start=null;return;}
-    start.dragging=true;
-    box.classList.add("dragging");
+    if(!start.dragging&&Math.abs(dx)<7&&Math.abs(dy)<7)return;
+    /* Dragging the bubble owns the gesture: no page scroll, no
+       rubber-band transform, bubble follows the finger 1:1. */
+    if(e.cancelable)e.preventDefault();
+    if(!start.dragging){
+      start.dragging=true;
+      box.classList.add("dragging");
+      document.body.classList.add("dir-dragging");
+      if(typeof resetRubberBounce==="function")resetRubberBounce();
+    }
+    if((window.scrollY||0)!==start.scrollY)
+      window.scrollTo(0,start.scrollY);
     var thumb=box.querySelector(".seg-thumb");
+    if(!thumb)return;
     var br=box.getBoundingClientRect();
     var x=e.clientX-br.left-start.w/2,y=e.clientY-br.top-start.h/2;
     x=Math.max(6,Math.min(x,br.width-start.w-6));
@@ -12150,14 +12174,16 @@ function bindDirGlass(box){
     var near=nearestDirBtn(box,e.clientX,e.clientY);
     box.querySelectorAll("button").forEach(function(b){
       b.classList.toggle("drag-over",b===near);});
-  });
+  },{passive:false});
   function end(e){
     if(!start||e.pointerId!==start.id)return;
     var wasDrag=start.dragging;start=null;
     box.classList.remove("dragging");
+    document.body.classList.remove("dir-dragging");
     box.querySelectorAll("button.drag-over").forEach(function(b){
       b.classList.remove("drag-over");});
     if(!wasDrag)return;
+    if(e.cancelable)e.preventDefault();
     box.__suppressClick=1;
     setTimeout(function(){box.__suppressClick=0;},350);
     var near=nearestDirBtn(box,e.clientX,e.clientY);
@@ -12182,6 +12208,7 @@ function nearestDirBtn(box,cx,cy){
 function syncSegmented(prevSeg){
   document.querySelectorAll(".dir-tabs[data-seg]").forEach(function(box){
     bindDirGlass(box);
+    if(box.classList.contains("dragging"))return;
     var btns=box.querySelectorAll("button");
     var thumb=box.querySelector(".seg-thumb");
     if(!thumb||!btns.length)return;
@@ -14438,7 +14465,7 @@ function rbExcluded(target){
   if(!target||!target.closest)return true;
   if(typeof favDragState!=="undefined"&&favDragState)return true;
   if(typeof glassTab!=="undefined"&&glassTab.pressing)return true;
-  return !!target.closest(".tabbar,.fav-drag-handle,.favourite-row.fav-dragging,"+
+  return !!target.closest(".tabbar,.dir-tabs,.fav-drag-handle,.favourite-row.fav-dragging,"+
     ".maplibregl-map,.journey-map,.exit-map,canvas,input,textarea,select,"+
     "[contenteditable='true'],[data-no-bounce]");
 }
