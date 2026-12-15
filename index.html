@@ -2789,7 +2789,7 @@ function loadColorPref(){
   return COLOR_OPTIONS.indexOf(v)>0?v:"default";
 }
 var ROUTES_UPDATED_KEY="hkbus.routesUpdated.v1";
-var APP_VERSION="3.34";
+var APP_VERSION="3.35";
 function loadRoutesUpdated(){
   var v=lsGet(ROUTES_UPDATED_KEY);
   return (v&&v.at)?v:null;
@@ -4593,7 +4593,11 @@ function refreshOnboardingDom(){
   var top=body?body.scrollTop:0;
   document.documentElement.lang=L("zh-Hant-HK","en","ja");
   document.title=L("即時到站","Live arrivals","リアルタイム到着");
+  var prevSilkOnboard=(typeof captureSilkPrev==="function")
+    ?captureSilkPrev(document):null;
   wrap.innerHTML=onboardingInnerHtml();
+  if(typeof syncSilkGroups==="function")
+    syncSilkGroups(prevSilkOnboard);
   var next=document.getElementById("onboard-body");
   if(next)next.scrollTop=top;
   var sel=wrap.querySelector(
@@ -10502,6 +10506,7 @@ function locateMacauNearby(){
       {enableHighAccuracy:true,timeout:12000,maximumAge:60000});
   }catch(e){fail(e,false);}
 }
+var moGpsAutoTried=false,moGpsSeq=0;
 function maybeAutoLocateMacau(){
   if(!isMacau()||state.onboarding)return;
   var m=state.macau;
@@ -10537,6 +10542,9 @@ function macauAction(action,el){
       state.tab="bus";state.view={name:region==="macau"?"macau-home":region==="uk"?"uk-home":"home"};
       navStacks={bus:[],lrt:[],mtr:[],journey:[]};
       if(state.onboarding)refreshOnboardingDom();
+      /* Region switch is a view change: full swap, never morph
+         settings DOM into the new region home (ghost overlap). */
+      motion.pending={type:"fade"};
       render();
       if(region==="macau"){maybeAutoLocateMacau();loadMoRecentEtas();}
       if(region==="uk")maybeAutoLocateUk();
@@ -12574,7 +12582,14 @@ function captureSilkPrev(app){
     g.btns.forEach(function(b,i){
       if(b.getAttribute("aria-pressed")==="true")idx=i;});
     var geo=null;
-    if(bubble&&bubble.offsetWidth){
+    var tm=bubble&&bubble.style.transform
+      ?/translate3d\((-?[\d.]+)px,\s*(-?[\d.]+)px/.exec(
+          bubble.style.transform):null;
+    if(tm){
+      geo={left:parseFloat(tm[1]),top:parseFloat(tm[2]),
+           width:parseFloat(bubble.style.width)||bubble.offsetWidth,
+           height:parseFloat(bubble.style.height)||bubble.offsetHeight};
+    }else if(bubble&&bubble.offsetWidth){
       var br=g.box.getBoundingClientRect();
       var tr=bubble.getBoundingClientRect();
       geo={left:tr.left-br.left,top:tr.top-br.top,
@@ -12729,16 +12744,28 @@ function syncSilkGroups(prevSilk){
     if(g.box.classList.contains("silk-dragging"))return;
     var active=null,activeIdx=-1;
     g.btns.forEach(function(b,i){
-      if(b.getAttribute("aria-pressed")==="true"){active=b;activeIdx=i;}
+      if(b.getAttribute("aria-pressed")==="true"){
+        if(!active){active=b;activeIdx=i;}
+        else{/* exactly one selected row / one check per group */
+          b.setAttribute("aria-pressed","false");
+          var staleCheck=b.querySelector(".setting-check,.swatch-disc");
+          if(staleCheck&&staleCheck.textContent==="✓")
+            staleCheck.textContent="";
+        }
+      }
     });
     if(!active)return;
-    var bubble=g.box.querySelector(":scope > .silk-bubble");
+    var bubbles=g.box.querySelectorAll(":scope > .silk-bubble");
+    for(var bi=1;bi<bubbles.length;bi++)bubbles[bi].remove();
+    var bubble=bubbles[0]||null;
     if(!bubble){
       bubble=document.createElement("span");
       bubble.className="silk-bubble";
       bubble.setAttribute("aria-hidden","true");
       g.box.insertBefore(bubble,g.box.firstChild);
     }
+    if(g.box.firstChild!==bubble)
+      g.box.insertBefore(bubble,g.box.firstChild);
     if(g.box.classList.contains("group-card")){
       bubble.style.borderRadius="calc(var(--radius) - 5px)";
     }else try{bubble.style.borderRadius=
@@ -13012,6 +13039,12 @@ function applyMotion(app,prev){
   motion.lastView=view;
 }
 function updateSettingSelection(action,attr,value){
+  /* 3.35: capture bubble geometry BEFORE flipping aria-pressed,
+     then spring every glass highlight to the newly selected row.
+     (3.34 updated checks in place but never moved the bubble, so
+     the green glass stayed on the old row.) */
+  var prevSilk=(typeof captureSilkPrev==="function")
+    ?captureSilkPrev(document):null;
   document.querySelectorAll('button[data-action="'+action+'"]').forEach(
     function(btn){
       var selected=btn.getAttribute(attr)===value;
@@ -13023,6 +13056,7 @@ function updateSettingSelection(action,attr,value){
         markJustSelected(check,"check-pop");
       }
     });
+  if(typeof syncSilkGroups==="function")syncSilkGroups(prevSilk);
 }
 
 /* 3.21: in-place DOM morph for same-view renders. Auto-refresh used
@@ -13094,7 +13128,15 @@ function morphNode(oldNode,newNode){
   return oldNode;
 }
 function morphChildren(oldParent,newParent){
-  var oldKids=Array.prototype.slice.call(oldParent.childNodes);
+  /* 3.35: injected .silk-bubble highlights are not in the template
+     HTML. Exclude them from positional matching/removal, otherwise
+     every row shifts by one and morphs into its neighbour (stale
+     checks / ghost text) and the bubble is deleted each render. */
+  var oldKids=Array.prototype.slice.call(oldParent.childNodes)
+    .filter(function(kid){
+      return !(kid.nodeType===1&&kid.classList&&
+               kid.classList.contains("silk-bubble"));
+    });
   var newKids=Array.prototype.slice.call(newParent.childNodes);
   var byKey={},used=[];
   oldKids.forEach(function(kid){
@@ -14022,6 +14064,7 @@ document.addEventListener("click",function(event){
       state.color=nextColor;
       lsSet(COLOR_KEY,nextColor);
       journeyMap.sig="";
+      var prevSilkColor=captureSilkPrev(document);
       animateThemeChange(function(){
         applyTheme();
         document.querySelectorAll('button[data-action="set-color"]').forEach(
@@ -14032,6 +14075,7 @@ document.addEventListener("click",function(event){
             if(disc)disc.textContent=sel?"✓":"";
             if(sel)markJustSelected(btn,"just-selected");
           });
+        syncSilkGroups(prevSilkColor);
       });
       saveUIState();
     }
