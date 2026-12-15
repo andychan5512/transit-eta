@@ -1500,6 +1500,18 @@ main.swap-l .title-row,main.swap-l .panel,main.swap-l .stop-list{animation-durat
 .setting-row:active:not(:disabled){transform:none;opacity:1;filter:none;
   background:var(--fill)}
 .group-card.silk-group>button.setting-row[aria-pressed="true"]{color:var(--accent)}
+
+/* 3.36 ALL CHECK: MTR/Light Rail map header — the large chip held
+   the full line name (Tsuen Wan Line / Airport Express), squeezing
+   the termini h1 into one-letter-per-line vertical text and
+   displacing the star (Candy video 22:11). Chip now shows the
+   short code; line name moved to subtitle. Line chips are clean
+   tap-to-select (silk bubble intercept/scale removed). */
+.map-title-row>.chip.large{font-size:1.375rem;padding:.4375rem .875rem;max-width:7.5rem;text-align:center}
+.title-row h1{overflow-wrap:break-word;word-break:normal}
+.title-row>.chip{max-width:45%}
+.route-chips .route-chip{transition:opacity .25s ease,border-color .25s ease,transform .18s ease}
+.route-chips .route-chip:active{transform:scale(.97)}
 </style>
 </head>
 <body>
@@ -2789,7 +2801,7 @@ function loadColorPref(){
   return COLOR_OPTIONS.indexOf(v)>0?v:"default";
 }
 var ROUTES_UPDATED_KEY="hkbus.routesUpdated.v1";
-var APP_VERSION="3.35";
+var APP_VERSION="3.36";
 function loadRoutesUpdated(){
   var v=lsGet(ROUTES_UPDATED_KEY);
   return (v&&v.at)?v:null;
@@ -11781,9 +11793,9 @@ function mapHtml(kind){
     '<div id="station-search-results">'+stationSearchResultsHtml(kind)+"</div>"+
     '<div id="map-diagram"'+(searching?' class="hidden"':"")+">"+
     '<div class="route-chips" role="group" aria-label="'+esc(t.directionGroup)+'">'+chips+"</div>"+
-    '<div class="title-row">'+chipHtml(isLrt?"lrt":"mtr",selected,isLrt?selected:routeLabelOf("mtr",selected),true)+
+    '<div class="title-row map-title-row">'+chipHtml(isLrt?"lrt":"mtr",selected,selected,true)+
     "<div><h1>"+esc(routeTermini(kind,selected))+"</h1>"+
-    '<p class="title-sub" style="margin:0">'+esc(operatorLabelOf(isLrt?"lrt":"mtr"))+" · "+
+    '<p class="title-sub" style="margin:0">'+esc(isLrt?selected:routeLabelOf("mtr",selected))+" · "+esc(operatorLabelOf(isLrt?"lrt":"mtr"))+" · "+
     esc(t.stopsCount(stops.length))+
     (fullFare?" · "+esc(t.fullFare)+" $"+fareAmount(fullFare).toFixed(1)+esc(parenText(passengerLabel()))
              :" · "+esc(t.fareUnavailable))+
@@ -12544,7 +12556,6 @@ function syncSegmented(prevSeg){
 var SILK_GROUPS=[
   [".font-size-seg","button"],
   [".color-swatches",".color-swatch"],
-  [".route-chips",".route-chip"],
   [".onboard-chips",".onboard-chip"],
   [".onboard-fonts",".onboard-font"],
   [".group-card",":scope > button.setting-row[aria-pressed]"]
