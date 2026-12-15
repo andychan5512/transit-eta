@@ -91,9 +91,8 @@ APK はダウンロードしてタップするだけでインストールでき�
 
 鍾意呢個 App 嘅話，可以請我飲杯咖啡，支持繼續更新 🙏
 
-支援 **TON 鏈 USDT** 同 **Gram（TON）**，掃 QR code 或者複製地址：
+支援 **TON 鏈 USDT** 同 **Gram（TON）**，複製地址：
 
-<img src="donate-ton-qr.svg" alt="TON donate QR code" width="220">
 
 ```
 UQAxTxg61J8wApZCkuQyW1LB4KDWRZ9AoqkM538PDK1dlmWP
@@ -101,9 +100,8 @@ UQAxTxg61J8wApZCkuQyW1LB4KDWRZ9AoqkM538PDK1dlmWP
 
 ⚠️ TON 地址只支援 TON 鏈，唔好用其他鏈轉入，否則會遺失。
 
-亦支援 **Bitcoin（BTC，普通 Bitcoin 鏈）**，掃 QR code 或者複製地址：
+亦支援 **Bitcoin（BTC，普通 Bitcoin 鏈）**，複製地址：
 
-<img src="donate-btc-qr.svg" alt="Bitcoin donate QR code" width="220">
 
 ```
 14U83hfKZWrwfXatakK19Vys2QBgafLVAf
@@ -115,7 +113,7 @@ UQAxTxg61J8wApZCkuQyW1LB4KDWRZ9AoqkM538PDK1dlmWP
 
 If you like this app, you can buy me a coffee to support future updates 🙏
 
-**USDT on TON** and **Gram (TON)** are supported. Scan the QR code above or copy the address:
+**USDT on TON** and **Gram (TON)** are supported. Copy the address:
 
 ```
 UQAxTxg61J8wApZCkuQyW1LB4KDWRZ9AoqkM538PDK1dlmWP
@@ -123,7 +121,7 @@ UQAxTxg61J8wApZCkuQyW1LB4KDWRZ9AoqkM538PDK1dlmWP
 
 ⚠️ The TON address is TON network only — sending via another network will result in loss of funds.
 
-**Bitcoin (BTC, standard Bitcoin network)** is also supported. Scan the QR code above or copy the address:
+**Bitcoin (BTC, standard Bitcoin network)** is also supported. Copy the address:
 
 ```
 14U83hfKZWrwfXatakK19Vys2QBgafLVAf
@@ -135,7 +133,7 @@ UQAxTxg61J8wApZCkuQyW1LB4KDWRZ9AoqkM538PDK1dlmWP
 
 このアプリが気に入ったら、コーヒーを奢って今後の更新を応援してください 🙏
 
-**TON チェーンの USDT** と **Gram（TON）** に対応しています。上の QR コードを読み取るか、アドレスをコピーしてください：
+**TON チェーンの USDT** と **Gram（TON）** に対応しています。アドレスをコピーしてください：
 
 ```
 UQAxTxg61J8wApZCkuQyW1LB4KDWRZ9AoqkM538PDK1dlmWP
@@ -143,7 +141,7 @@ UQAxTxg61J8wApZCkuQyW1LB4KDWRZ9AoqkM538PDK1dlmWP
 
 ⚠️ TON アドレスは TON ネットワークのみ対応しています。他のネットワークで送ると資金を失う恐れがあります。
 
-**Bitcoin（BTC、通常の Bitcoin ネットワーク）**にも対応しています。上の QR コードを読み取るか、アドレスをコピーしてください：
+**Bitcoin（BTC、通常の Bitcoin ネットワーク）**にも対応しています。アドレスをコピーしてください：
 
 ```
 14U83hfKZWrwfXatakK19Vys2QBgafLVAf
