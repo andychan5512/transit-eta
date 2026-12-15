@@ -4,7 +4,6 @@
 
 ## 下載
 
-- **Android APK**：[transit-eta.apk](https://raw.githubusercontent.com/andychan5512/transit-eta/main/transit-eta.apk)（或去 [Releases](https://github.com/andychan5512/transit-eta/releases) 下載最新版）
 - **網頁版（iPhone 加到主畫面）**：https://andychan5512.github.io/transit-eta/
 
 安裝 APK：下載後直接撳開安裝，覆蓋舊版會保留收藏同設定。
@@ -31,7 +30,6 @@ Live arrival times for Hong Kong / Macau / United Kingdom (London), in Tradition
 
 ## Download
 
-- **Android APK**: [transit-eta.apk](https://raw.githubusercontent.com/andychan5512/transit-eta/main/transit-eta.apk) (or get the latest from [Releases](https://github.com/andychan5512/transit-eta/releases))
 - **Web version (add to iPhone Home Screen)**: https://andychan5512.github.io/transit-eta/
 
 To install the APK, download it and tap to install. Installing over an older version keeps your favourites and settings.
@@ -58,7 +56,6 @@ Web version limits: official green minibus data has no CORS and Macau live bus p
 
 ## ダウンロード
 
-- **Android APK**：[transit-eta.apk](https://raw.githubusercontent.com/andychan5512/transit-eta/main/transit-eta.apk)（最新版は [Releases](https://github.com/andychan5512/transit-eta/releases) からもダウンロードできます）
 - **ウェブ版（iPhone のホーム画面に追加）**：https://andychan5512.github.io/transit-eta/
 
 APK はダウンロードしてタップするだけでインストールできます。旧バージョンに上書きしても、お気に入りと設定は保持されます。
