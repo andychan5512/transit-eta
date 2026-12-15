@@ -1301,6 +1301,43 @@ html,body,#app,.recent-row,.favourite-row{overflow-anchor:none}
 .rubber-active{will-change:transform}
 html,body{overscroll-behavior-y:contain}
 @media (prefers-reduced-motion:reduce){.rubber-active{will-change:auto}}
+
+/* 3.26 readability: Candy's video showed text unreadable everywhere
+   text scrolled under translucent glass (header/tab bar/eta bar),
+   dim grey small text on tinted themes, and sheet content clipped
+   under sheet headers. Glass stays, but far more opaque; secondary
+   text darker; content gets clearance so nothing ends hidden. */
+:root{--dim:#4f5056}
+:root[data-theme="dark"]{--dim:#c9c9cf}
+body{letter-spacing:0;line-height:1.55}
+header.bar{background:var(--glass-strong)}
+.tabbar{background:linear-gradient(150deg,rgba(251,251,253,.94),rgba(var(--tint-rgb),.20) 40%,rgba(251,251,253,.92) 68%,rgba(var(--tint-rgb),.14))}
+:root[data-theme="dark"] .tabbar{background:linear-gradient(150deg,rgba(34,34,36,.96),rgba(var(--tint-rgb),.16) 40%,rgba(34,34,36,.94) 68%,rgba(var(--tint-rgb),.10))}
+.tabbar button{color:var(--dim)}
+.eta-bar{background:rgba(251,251,253,.97)}
+:root[data-theme="dark"] .eta-bar{background:rgba(34,34,36,.97)}
+.dir-tabs button{background:var(--surface);color:var(--text)}
+main{padding-bottom:calc(11rem + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+#app{scroll-padding-top:5.5rem}
+footer{font-size:.9375rem;color:var(--dim)}
+.svc-sheet-head,.onboard-head{background:var(--bg);border-bottom:1px solid var(--border);padding-bottom:.875rem;margin-bottom:.25rem}
+.svc-sheet-body,.onboard-body{padding-top:.625rem;scroll-padding-top:1rem}
+.svc-days{line-height:1.6}
+.svc-days .svc-today{margin:.25rem 0 0}
+.svc-row{gap:.375rem .875rem;padding:.75rem 0}
+.onboard-sub,.onboard-note,.onboard-tips .tip-text{color:var(--dim)}
+.hint,.notice,.setting-sub,.group-foot,.card-sub,.title-sub,.updated{color:var(--dim)}
+input.route-input::placeholder,input.stop-input::placeholder{opacity:.9}
+.journey-map:empty::after{content:attr(aria-label);position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--dim);font-size:1rem;padding:1rem;text-align:center}
+
+/* Sheets own the screen: the floating tab/eta bars must never sit
+   over a sheet (stacking contexts inside #app can otherwise let
+   the body-level tab bar win and cover sheet content). */
+body:has(.svc-sheet) .tabbar,body:has(.onboard-sheet) .tabbar,
+body:has(.svc-sheet) .eta-bar,body:has(.onboard-sheet) .eta-bar{display:none!important}
+.onboard-sheet,.svc-sheet{max-height:calc(100dvh - env(safe-area-inset-top,0px) - .75rem)}
+.onboard-head h2{line-height:1.3;padding-top:.125rem}
+.onboard-body{padding-bottom:1rem}
 </style>
 </head>
 <body>
@@ -2590,7 +2627,7 @@ function loadColorPref(){
   return COLOR_OPTIONS.indexOf(v)>0?v:"default";
 }
 var ROUTES_UPDATED_KEY="hkbus.routesUpdated.v1";
-var APP_VERSION="3.25";
+var APP_VERSION="3.26";
 function loadRoutesUpdated(){
   var v=lsGet(ROUTES_UPDATED_KEY);
   return (v&&v.at)?v:null;
