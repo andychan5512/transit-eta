@@ -2567,7 +2567,7 @@ function loadColorPref(){
   return COLOR_OPTIONS.indexOf(v)>0?v:"default";
 }
 var ROUTES_UPDATED_KEY="hkbus.routesUpdated.v1";
-var APP_VERSION="3.21";
+var APP_VERSION="3.22";
 function loadRoutesUpdated(){
   var v=lsGet(ROUTES_UPDATED_KEY);
   return (v&&v.at)?v:null;
@@ -3036,7 +3036,7 @@ var STR={
     operatorStopListError:function(o){return o+"暫時查唔到車站表，請撳「更新」再試。";},
     departed:"已開出",scheduled:"原定班次",
     platform:function(n){return "月台 "+n;},
-    specialService:function(n){return "特別班次 "+n;},
+    specialService:function(n){return "特別班次 "+n;},specialDeparture:"特別班次",fromOrigin:function(o){return "由"+o+"開出";},
     tabBus:"巴士",tabLrt:"輕鐵",tabMtr:"港鐵",
     lrtMapTitle:"輕鐵路線圖",mtrMapTitle:"港鐵路線圖",
     lrtMapHint:"揀一條路線，撳車站睇晒嗰站所有路線、月台同到站分鐘。",
@@ -3238,7 +3238,7 @@ var STR={
     operatorStopListError:function(o){return o+" stop list couldn't be loaded just now — tap “Refresh” to try again.";},
     departed:"Departed",scheduled:"Scheduled",
     platform:function(n){return "Platform "+n;},
-    specialService:function(n){return "Special service "+n;},
+    specialService:function(n){return "Special service "+n;},specialDeparture:"Special departure",fromOrigin:function(o){return "From "+o;},
     tabBus:"Bus",tabLrt:"Light Rail",tabMtr:"MTR",
     lrtMapTitle:"Light Rail map",mtrMapTitle:"MTR map",
     lrtMapHint:"Pick a route, then tap a station to see all its routes, platforms and arrival minutes.",
@@ -3440,7 +3440,7 @@ var STR={
     operatorStopListError:function(o){return o+" の停留所一覧を現在読み込めません。「更新」をタップしてもう一度お試しください。";},
     departed:"発車済み",scheduled:"時刻表通り",
     platform:function(n){return n+" 番線";},
-    specialService:function(n){return "特別運行 "+n;},
+    specialService:function(n){return "特別運行 "+n;},specialDeparture:"特別便",fromOrigin:function(o){return o+"発";},
     tabBus:"バス",tabLrt:"ライトレール",tabMtr:"MTR",
     lrtMapTitle:"ライトレール路線図",mtrMapTitle:"MTR路線図",
     lrtMapHint:"路線を選び、駅をタップすると、その駅の全路線・番線・到着までの分が表示されます。",
@@ -3686,20 +3686,39 @@ function saveFavourites(){lsSet(FAV_KEY,state.favourites);}
    exactly the untouched seed list, which was never user-chosen. */
 var FAV2_KEY="hkbus.favourites.v2";
 function emptyFavouritesV2(){return {hk:[],macau:[],uk:[]};}
-function hkRouteFavItem(operator,route,stopKeyword,destKeyword,operatorLabel){
+function hkRouteFavItem(operator,route,stopKeyword,destKeyword,operatorLabel,variant){
   var label=operator==="mtr"?(MTR_LINES[route]||route):route;
   var labelEn=operator==="mtr"?(MTR_LINES_EN[route]||route):route;
   var stopTc=stopKeyword||"",destTc=destKeyword||"";
-  return {key:"hk:route:"+operator+":"+route+":"+stopTc+":"+destTc,
+  var v=variant||null;
+  var vKey=v?(":"+(v.bound||"")+":"+(v.serviceType||"")+":"+(v.routeId||"")+":"+
+    (v.routeSeq||"")+":"+(v.origTc||"")+":"+(v.destTc||"")):"";
+  var vSubTc=v&&v.origTc?(" · "+v.origTc+" → "+(v.destTc||destTc)+
+    (v.serviceType&&v.serviceType!=="1"?" · 特別班次 "+v.serviceType:"")):"";
+  var vSubEn=v&&v.origTc?(" · "+(v.origEn||englishNameForTc(v.origTc)||v.origTc)+
+    " → "+(v.destEn||englishNameForTc(v.destTc||destTc)||v.destTc||destTc)+
+    (v.serviceType&&v.serviceType!=="1"?" · Special service "+v.serviceType:"")):"";
+  return {key:"hk:route:"+operator+":"+route+":"+stopTc+":"+destTc+vKey,
     region:"hk",kind:"route",operator:operator,route:route,
     operatorLabel:operatorLabel||operatorLabelOf(operator),
     stopKeyword:stopTc,destKeyword:destTc,
+    variantBound:v?(v.bound||""):"",variantServiceType:v?(v.serviceType||""):"",
+    variantRouteId:v?(v.routeId||""):"",variantRouteSeq:v?(v.routeSeq||""):"",
+    variantOrigTc:v?(v.origTc||""):"",variantOrigEn:v?(v.origEn||""):"",
+    variantDestTc:v?(v.destTc||""):"",variantDestEn:v?(v.destEn||""):"",
     titleTc:label+(stopTc?" · "+stopTc:""),titleEn:labelEn+
       (stopTc?" · "+(englishNameForTc(stopTc)||stopTc):""),
-    subTc:(operatorLabel||OP_LABEL[operator]||operator)+(destTc?" · 往"+destTc:""),
+    subTc:(operatorLabel||OP_LABEL[operator]||operator)+(destTc?" · 往"+destTc:"")+vSubTc,
     subEn:(OP_LABEL_EN[operator]||operatorLabel||operator)+
-      (destTc?" · To "+(englishNameForTc(destTc)||destTc):""),
+      (destTc?" · To "+(englishNameForTc(destTc)||destTc):"")+vSubEn,
     chip:label,chipBg:chipStyle(operator,route).bg,chipFg:chipStyle(operator,route).fg};
+}
+function favVariantOf(item){
+  if(!item||!(item.variantOrigTc||item.variantServiceType||item.variantRouteId))return null;
+  return {bound:item.variantBound||"",serviceType:item.variantServiceType||"",
+    routeId:item.variantRouteId||"",routeSeq:item.variantRouteSeq||"",
+    origTc:item.variantOrigTc||"",origEn:item.variantOrigEn||"",
+    destTc:item.variantDestTc||"",destEn:item.variantDestEn||""};
 }
 function loadFavouritesV2(){
   var saved=lsGet(FAV2_KEY);
@@ -4115,10 +4134,11 @@ function openFavourite(key){
   if(!item)return;
   if(item.region==="hk"){
     if(item.kind==="route"){
-      recordRecent(item.operator,item.route);
+      recordRecent(item.operator,item.route,favVariantOf(item));
       openRoutePage({operator:item.operator,operatorLabel:item.operatorLabel,
         route:item.route,routeLabel:routeLabelOf(item.operator,item.route),
-        initialStopKeyword:item.stopKeyword||"",initialDestKeyword:item.destKeyword||""});
+        initialStopKeyword:item.stopKeyword||"",initialDestKeyword:item.destKeyword||"",
+        initialVariant:favVariantOf(item)});
     }else if(item.rail&&item.rail.kind&&item.rail.code&&!(item.idxs&&item.idxs.length)){
       openStation(item.rail.kind,item.rail.code);
     }else{
@@ -4160,7 +4180,18 @@ function favEtaTextFromGroups(groups){
 function loadOneFavouriteEta(item){
   if(item.region==="hk"&&item.kind==="route"){
     return queryOperator(item.operator,item.route,item.stopKeyword||"",item.destKeyword||"")
-      .then(function(result){return favEtaTextFromGroups(result&&result.groups);});
+      .then(function(result){
+        var groups=(result&&result.groups)||[],v=favVariantOf(item);
+        if(v){
+          var matched=groups.filter(function(g){
+            return (!v.serviceType||g.serviceType===v.serviceType)&&
+              (!v.routeId||g.routeId===v.routeId)&&
+              (!v.origTc||destScore(g.origTc||"",v.origTc)>=2);
+          });
+          if(matched.length)groups=matched;
+        }
+        return favEtaTextFromGroups(groups);
+      });
   }
   if(item.region==="hk"&&item.kind==="station"){
     if(item.rail&&!(item.idxs&&item.idxs.length)){
@@ -4282,12 +4313,19 @@ function loadRecents(){
   if(!Array.isArray(saved))return [];
   return saved.filter(function(r){return r&&r.operator&&r.route;}).slice(0,12);
 }
-function recordRecent(operator,route){
+function recentVariantKey(v){
+  return v?((v.bound||"")+"|"+(v.serviceType||"")+"|"+(v.routeId||"")+"|"+
+    (v.routeSeq||"")+"|"+(v.origTc||"")+"|"+(v.destTc||"")):"";
+}
+function recordRecent(operator,route,variant){
   if(!operator||!route)return;
+  var vKey=recentVariantKey(variant);
   state.recents=state.recents.filter(function(r){
-    return !(r.operator===operator&&r.route===route);
+    return !(r.operator===operator&&r.route===route&&
+      recentVariantKey(r.variant)===vKey);
   });
-  state.recents.unshift({operator:operator,route:route,at:Date.now()});
+  state.recents.unshift({operator:operator,route:route,
+    variant:variant||null,at:Date.now()});
   state.recents=state.recents.slice(0,12);
   lsSet(RECENT_KEY,state.recents);
 }
@@ -4661,9 +4699,25 @@ function kmbStatic(route){
         });
     }));
   }
-  return probeBatch(1,4).then(function(first){
-    var hasType4=first.some(function(e){return e.serviceType===4;});
-    var rest=hasType4?probeBatch(5,8):Promise.resolve([]);
+  /* Known service types from the route index (B1 has 1/2/6 with no
+     4 — probing only while 4 exists used to miss 特別班次 6). */
+  var knownTypes=null;
+  if(routeIndexMap){
+    var foundTypes={1:true};
+    Object.keys(routeIndexMap).forEach(function(k){
+      var e=routeIndexMap[k];
+      if(e.operator==="kmb"&&e.route===route&&e.serviceType)
+        foundTypes[num(e.serviceType)]=true;
+    });
+    knownTypes=Object.keys(foundTypes).map(Number);
+  }
+  var firstProbe=knownTypes
+    ?Promise.all(knownTypes.map(function(st){return probeBatch(st,st);}))
+      .then(function(parts){return [].concat.apply([],parts);})
+    :probeBatch(1,4);
+  return firstProbe.then(function(first){
+    var needRest=!knownTypes&&first.some(function(e){return e.serviceType>1;});
+    var rest=needRest?probeBatch(5,9):Promise.resolve([]);
     return rest.then(function(second){
       var found=first.concat(second);
       if(!found.length)return null;
@@ -4979,7 +5033,11 @@ function etaForJobs(statik,jobs){
       var liveDest=destByJob.get(job);
       var destTc=job.destStopTc||(liveDest&&liveDest.tc)||job.direction.destTc;
       var destEn=job.destStopEn||(liveDest&&liveDest.en)||job.direction.destEn;
+      var origStop=job.direction.stops&&job.direction.stops[0];
       return {
+        origTc:origStop?origStop.nameTc:"",origEn:origStop?origStop.nameEn:"",
+        bound:job.direction.bound||"",serviceType:job.direction.serviceType||"",
+        routeId:job.direction.routeId||"",routeSeq:job.direction.routeSeq||"",
         dest:destTc,destTc:destTc,destEn:destEn,
         destLabel:pick(destTc,destEn),
         stopName:job.stop.nameTc,stopNameTc:job.stop.nameTc,
@@ -4993,24 +5051,41 @@ function etaForJobs(statik,jobs){
   });
 }
 
-/* Directions shown on the route page: main direction per bound+terminus
-   (KMB special-service variants repeat a main direction), duplicates removed. */
+/* Directions shown on the route page: EVERY variant direction
+   (Candy 2026-12-15: B1 天慈→落馬洲 and 山水樓→落馬洲 特別班次 are
+   different departures and must never be merged or hidden, on any
+   Hong Kong route). Only exact duplicates (same bound, service type,
+   route id/seq and identical stop list) are removed. */
 function displayDirections(statik){
-  var dirs=statik.directions.filter(function(direction){
-    return !direction.serviceType||direction.serviceType==="1"||
-      !statik.directions.some(function(d){
-        return d!==direction&&d.bound===direction.bound&&d.destTc===direction.destTc&&
-          (!d.serviceType||d.serviceType==="1");
-      });
-  });
   var seen={},out=[];
-  dirs.forEach(function(direction){
-    var key=direction.destTc+"|"+direction.stops.map(function(s){return s.nameTc;}).join("|");
-    if(seen[key]||!direction.stops.length)return;
+  statik.directions.forEach(function(direction){
+    if(!direction.stops.length)return;
+    var key=(direction.bound||"")+"|"+(direction.serviceType||"")+"|"+
+      (direction.routeId||"")+"|"+(direction.routeSeq||"")+"|"+direction.destTc+"|"+
+      direction.stops.map(function(s){return s.nameTc;}).join("|");
+    if(seen[key])return;
     seen[key]=true;
     out.push(direction);
   });
   return out;
+}
+function dirOrigin(direction){
+  var s=direction&&direction.stops&&direction.stops[0];
+  return s?{tc:s.nameTc,en:s.nameEn}:{tc:"",en:""};
+}
+function variantOfDirection(direction){
+  var orig=dirOrigin(direction);
+  return {bound:direction.bound||"",serviceType:direction.serviceType||"",
+    routeId:direction.routeId||"",routeSeq:direction.routeSeq||"",
+    origTc:orig.tc,origEn:orig.en,
+    destTc:direction.destTc||"",destEn:direction.destEn||""};
+}
+function dirLabel(direction){
+  var orig=dirOrigin(direction);
+  var label=pick(orig.tc,orig.en)+" → "+pick(direction.destTc,direction.destEn);
+  if(direction.serviceType&&direction.serviceType!=="1")
+    label+=" · "+T().specialService(direction.serviceType);
+  return label;
 }
 /* Circular routes list the terminus at both ends (K53S 屯門站 seq 1 and 4):
    the stop list shows it once, as the boarding row. */
@@ -5063,7 +5138,7 @@ function queryOperator(operator,route,stopKeyword,destKeyword){
     }
     var picked=deduped.slice().sort(function(a,b){
       return Number(isTerminusArrival(a))-Number(isTerminusArrival(b));
-    }).slice(0,8);
+    }).slice(0,12);
     return etaForJobs(statik,picked).then(function(live){
       return {live:live,error:null};
     }).catch(function(){
@@ -5130,15 +5205,35 @@ function bakedIndexEntries(){
      header, so for green minibuses this built-in list is the only
      source on device; the other operators' downloaded lists merge
      over it with their own terminus names and extra variants. */
-  var netSeen={};
+  var netSeen={},netByRoute={};
   network().routes.forEach(function(route){
     if(["kmb","ctb","nlb","gmb"].indexOf(route.operator)<0)return;
     var key=route.operator+":"+route.route;
+    (netByRoute[key]=netByRoute[key]||[]).push(route);
     if(netSeen[key])return;
     netSeen[key]=true;
     entries.push({operator:route.operator,route:route.route,
       origTc:route.origTc,origEn:route.origEn,
       destTc:route.destTc,destEn:route.destEn,regions:null});
+  });
+  /* Variant directions baked in the network (green minibus routes
+     that run several origin→destination patterns under one number)
+     get their own search rows, labelled by origin, from first paint. */
+  Object.keys(netByRoute).forEach(function(key){
+    var dirs=netByRoute[key];
+    if(dirs.length<=2)return;
+    var main=dirs[0],seenPair={};
+    dirs.forEach(function(route){
+      var pair=route.origTc+"→"+route.destTc;
+      if(seenPair[pair])return;
+      seenPair[pair]=true;
+      var isMain=(route.origTc===main.origTc&&route.destTc===main.destTc)||
+        (route.origTc===main.destTc&&route.destTc===main.origTc);
+      if(isMain)return;
+      entries.push({operator:route.operator,route:route.route,variant:true,
+        origTc:route.origTc,origEn:route.origEn,
+        destTc:route.destTc,destEn:route.destEn,regions:null});
+    });
   });
   for(var key in BAKED.seeds){
     var parts=key.split(":"),t2=terminiOf(BAKED.seeds[key].directions);
@@ -5147,14 +5242,20 @@ function bakedIndexEntries(){
   }
   return entries;
 }
+function indexEntryKey(e){
+  return e.operator+":"+e.route+":"+(e.variant
+    ?((e.bound||"")+"|"+(e.serviceType||"")+"|"+(e.routeId||"")+"|"+
+      (e.origTc||"")+"|"+(e.destTc||""))
+    :"main");
+}
 function mergeIndexEntries(entries){
   routeIndexVersion++;
   if(!routeIndexMap){
     routeIndexMap={};
-    bakedIndexEntries().forEach(function(e){routeIndexMap[e.operator+":"+e.route]=e;});
+    bakedIndexEntries().forEach(function(e){routeIndexMap[indexEntryKey(e)]=e;});
   }
   entries.forEach(function(e){
-    var key=e.operator+":"+e.route,prev=routeIndexMap[key];
+    var key=indexEntryKey(e),prev=routeIndexMap[key];
     /* A list entry without termini (green minibus) must not wipe the
        termini a baked seed already provided; keep both. */
     if(prev&&!e.origTc&&prev.origTc){
@@ -5168,15 +5269,23 @@ function mergeIndexEntries(entries){
 }
 function compactToEntries(operator,rows){
   return asArray(rows).map(function(r){
-    return {operator:operator,route:str(r[0]),origTc:str(r[1]),origEn:str(r[2]),
+    var e={operator:operator,route:str(r[0]),origTc:str(r[1]),origEn:str(r[2]),
       destTc:str(r[3]),destEn:str(r[4]),regions:null};
+    if(r.length>5&&(r[5]||r[6])){
+      e.variant=true;e.bound=str(r[5]);e.serviceType=str(r[6]);
+    }
+    return e;
   }).filter(function(e){return e.route;});
 }
 /* Route-list loaders shared by the first-load index build and the
    settings page's 更新所有路線, so both fetch and distil identically. */
 function fetchKmbIndex(){
   return fetchJson(KMB+"/route/",45000).then(function(p){
-    var best={};
+    /* One main row per route PLUS one row per special-service
+       variant direction (183 routes have service_type variants,
+       e.g. B1 山水樓→落馬洲）: search must show them separately,
+       labelled by where they actually depart from. */
+    var best={},variants=[],seenVariant={};
     asArray(dataOf(p)).forEach(function(r){
       var route=str(r.route);
       if(!route)return;
@@ -5184,8 +5293,16 @@ function fetchKmbIndex(){
       if(!best[route]||score<best[route].score){
         best[route]={score:score,row:[route,str(r.orig_tc),str(r.orig_en),str(r.dest_tc),str(r.dest_en)]};
       }
+      if(str(r.service_type)!=="1"){
+        var vKey=route+"|"+str(r.bound)+"|"+str(r.service_type);
+        if(seenVariant[vKey])return;
+        seenVariant[vKey]=true;
+        variants.push([route,str(r.orig_tc),str(r.orig_en),str(r.dest_tc),
+          str(r.dest_en),str(r.bound),str(r.service_type)]);
+      }
     });
-    return Object.keys(best).map(function(route){return best[route].row;});
+    return Object.keys(best).map(function(route){return best[route].row;})
+      .concat(variants);
   });
 }
 function fetchCtbIndex(){
@@ -5207,15 +5324,34 @@ function fetchGmbRegions(){
   return fetchJson(GMB+"/route").then(function(p){return (dataOf(p)||{}).routes||{};});
 }
 function nlbIndexEntries(routes){
-  var seen={},entries=[];
-  asArray(routes).forEach(function(r){
-    var route=str(r.routeNo);
-    if(!route||seen[route])return;
-    seen[route]=true;
+  var rows=asArray(routes).map(function(r){
     var tc=str(r.routeName_c).split(">"),en=str(r.routeName_e).split(">");
-    entries.push({operator:"nlb",route:route,
+    return {route:str(r.routeNo),routeId:str(r.routeId),
       origTc:(tc[0]||"").trim(),origEn:(en[0]||"").trim(),
-      destTc:(tc[tc.length-1]||"").trim(),destEn:(en[en.length-1]||"").trim(),regions:null});
+      destTc:(tc[tc.length-1]||"").trim(),destEn:(en[en.length-1]||"").trim()};
+  }).filter(function(r){return r.route;});
+  var mainByRoute={},entries=[];
+  rows.forEach(function(r){
+    if(mainByRoute[r.route])return;
+    /* Prefer the plain termini pair as main (NLB 11 東涌⇄大澳）,
+       not a parenthesised special origin （大澳（沙咀開）). */
+    var plain=rows.filter(function(x){
+      return x.route===r.route&&x.origTc.indexOf("(")<0&&
+        x.origTc.indexOf("（")<0&&x.destTc.indexOf("(")<0&&
+        x.destTc.indexOf("（")<0;
+    })[0]||r;
+    mainByRoute[r.route]={origTc:plain.origTc,destTc:plain.destTc};
+    entries.push({operator:"nlb",route:r.route,
+      origTc:plain.origTc,origEn:plain.origEn,
+      destTc:plain.destTc,destEn:plain.destEn,regions:null});
+  });
+  rows.forEach(function(r){
+    var main=mainByRoute[r.route];
+    var isMainPair=(r.origTc===main.origTc&&r.destTc===main.destTc)||
+      (r.origTc===main.destTc&&r.destTc===main.origTc);
+    if(isMainPair)return;
+    entries.push({operator:"nlb",route:r.route,variant:true,routeId:r.routeId,
+      origTc:r.origTc,origEn:r.origEn,destTc:r.destTc,destEn:r.destEn,regions:null});
   });
   return entries;
 }
@@ -5486,7 +5622,11 @@ function sortedIndexEntries(){
   var entries=Object.keys(routeIndexMap).map(function(k){return routeIndexMap[k];});
   entries.sort(function(a,b){
     return naturalRouteCompare(a.route.toUpperCase(),b.route.toUpperCase())||
-      (OPERATOR_ORDER[a.operator]-OPERATOR_ORDER[b.operator]);
+      (OPERATOR_ORDER[a.operator]-OPERATOR_ORDER[b.operator])||
+      ((a.variant?1:0)-(b.variant?1:0))||
+      ((a.bound==="I"?1:0)-(b.bound==="I"?1:0))||
+      (num(a.serviceType)-num(b.serviceType))||
+      (a.origTc<b.origTc?-1:a.origTc>b.origTc?1:0);
   });
   sortedIndexMemo={version:routeIndexVersion,entries:entries};
   return entries;
@@ -5531,14 +5671,23 @@ function suggestionRowHtml(entry){
   var regionText=entry.regions?entry.regions.map(function(r){
     return t.gmbRegions[r]||r;
   }).join(L("、",", ","、")):"";
-  var main=orig||dest
-    ?(orig&&dest&&orig!==dest?orig+" ⇄ "+dest:orig||dest)
-    :regionText;
+  var main=entry.variant&&orig&&dest
+    ?orig+" → "+dest
+    :(orig||dest
+      ?(orig&&dest&&orig!==dest?orig+" ⇄ "+dest:orig||dest)
+      :regionText);
   var sub=operatorLabelOf(entry.operator)+
+    (entry.variant?" · "+(entry.serviceType&&entry.serviceType!=="1"
+      ?t.specialService(entry.serviceType):t.specialDeparture):"")+
     (regionText&&(orig||dest)?" · "+regionText:"");
   return favRowWrap('<button type="button" class="suggestion" data-action="open-suggestion" '+
     'data-operator="'+esc(entry.operator)+'" data-route="'+esc(entry.route)+
-    '" aria-label="'+esc(t.viewStops(label,operatorLabelOf(entry.operator)))+'">'+
+    '" data-variant-bound="'+esc(entry.bound||"")+
+    '" data-variant-service-type="'+esc(entry.serviceType||"")+
+    '" data-variant-route-id="'+esc(entry.routeId||"")+
+    '" data-variant-orig="'+esc(entry.variant?entry.origTc||"":"")+
+    '" data-variant-dest="'+esc(entry.variant?entry.destTc||"":"")+
+    '" aria-label="'+esc(label+" "+main+" "+sub)+'">'+
     '<span class="chip" style="background:'+style.bg+';color:'+style.fg+'">'+esc(label)+"</span>"+
     '<span style="min-width:0"><span class="suggestion-main" style="display:block">'+esc(main)+"</span>"+
     '<span class="suggestion-sub" style="display:block">'+esc(sub)+"</span></span></button>",
@@ -7530,14 +7679,30 @@ function homeRoutesInnerHtml(){
   if(state.recents.length){
     if(!routeIndexMap)mergeIndexEntries([]);
     var rows=state.recents.map(function(r){
-      var entry=routeIndexMap[r.operator+":"+r.route]||
-        {operator:r.operator,route:r.route,origTc:"",origEn:"",
-         destTc:"",destEn:"",regions:null};
+      var entry=null;
+      if(r.variant){
+        entry=Object.keys(routeIndexMap).map(function(k){return routeIndexMap[k];})
+          .filter(function(e){
+            return e.operator===r.operator&&e.route===r.route&&e.variant&&
+              recentVariantKey({bound:e.bound,serviceType:e.serviceType,
+                routeId:e.routeId,origTc:e.origTc,destTc:e.destTc})===
+              recentVariantKey(r.variant);
+          })[0]||{operator:r.operator,route:r.route,variant:true,
+            bound:r.variant.bound,serviceType:r.variant.serviceType,
+            routeId:r.variant.routeId,origTc:r.variant.origTc||"",
+            origEn:r.variant.origEn||"",destTc:r.variant.destTc||"",
+            destEn:r.variant.destEn||"",regions:null};
+      }else{
+        entry=routeIndexMap[r.operator+":"+r.route+":main"]||
+          {operator:r.operator,route:r.route,origTc:"",origEn:"",
+           destTc:"",destEn:"",regions:null};
+      }
       var routeLabel=routeLabelOf(r.operator,r.route);
       return '<div class="recent-row" data-operator="'+esc(r.operator)+
         '" data-route="'+esc(r.route)+'">'+suggestionRowHtml(entry)+
         '<button type="button" class="recent-remove" data-action="remove-recent"'+
         ' data-operator="'+esc(r.operator)+'" data-route="'+esc(r.route)+
+        '" data-variant-key="'+esc(recentVariantKey(r.variant))+
         '" aria-label="'+esc(t.removeRecentAria(routeLabel))+
         '" title="'+esc(t.removeRecent)+'"><span aria-hidden="true">✕</span></button></div>';
     }).join("");
@@ -7696,9 +7861,11 @@ function removeRecentInPlace(button){
   var row=button.closest?button.closest(".recent-row"):null;
   var operator=button.getAttribute("data-operator");
   var route=button.getAttribute("data-route");
+  var vKey=button.getAttribute("data-variant-key")||"";
   if(row&&row.dataset.removing)return;
   state.recents=state.recents.filter(function(r){
-    return !(r.operator===operator&&r.route===route);
+    return !(r.operator===operator&&r.route===route&&
+      recentVariantKey(r.variant)===vKey);
   });
   lsSet(RECENT_KEY,state.recents);
   collapseRowNoShake(row,function(){
@@ -7743,11 +7910,12 @@ function stationLinesForStops(idxs){
     var stop=net.stops[idx];
     net.stopRoutes[idx].forEach(function(pair){
       var route=net.routes[pair[0]];
-      var key=route.operator+":"+route.route+":"+route.destTc;
+      var key=route.operator+":"+route.route+":"+route.origTc+"→"+route.destTc;
       if(seen[key])return;
       seen[key]=true;
       lines.push({operator:route.operator,route:route.route,
         label:routeLabelOf(route.operator,route.route),
+        origTc:route.origTc,origEn:route.origEn,
         dest:route.destTc,destTc:route.destTc,destEn:route.destEn,
         stopName:cleanStopName(stop.nameTc),
         stopNameTc:cleanStopName(stop.nameTc),
@@ -7935,19 +8103,37 @@ function stopStationBodyHtml(){
       }else{
         etaHtml='<span class="station-eta none">'+esc(t.noPrediction)+"</span>";
       }
+      var dupDest=group.lines.some(function(other){
+        return other!==line&&other.operator===line.operator&&
+          other.route===line.route&&
+          (other.destTc||other.dest)===(line.destTc||line.dest)&&
+          (other.origTc||"")!==(line.origTc||"");
+      });
+      var originNote=(dupDest||line.variantLine)&&line.origTc
+        ?" · "+t.fromOrigin(displayStopName(line.origTc,line.origEn))+
+          (line.serviceType&&line.serviceType!=="1"
+            ?" · "+t.specialService(line.serviceType):"")
+        :"";
       return '<div class="station-route-fav-row"><button type="button" class="station-route-row" data-action="open-station-route" '+
         'data-operator="'+esc(line.operator)+'" data-route="'+esc(line.route)+
-        '" data-stop="'+esc(line.stopName)+'" aria-label="'+
+        '" data-stop="'+esc(line.stopName)+
+        '" data-variant-orig="'+esc(originNote?line.origTc||"":"")+
+        '" data-variant-dest="'+esc(originNote?line.destTc||line.dest||"":"")+
+        '" data-variant-service-type="'+esc(originNote?line.serviceType||"":"")+
+        '" aria-label="'+
         esc(t.viewStops(routeLabelOf(line.operator,line.route),operatorLabelOf(line.operator)))+'">'+
         '<span class="chip small" style="background:'+cs.bg+";color:"+cs.fg+'">'+
         esc(routeLabelOf(line.operator,line.route))+"</span>"+
         '<span class="station-route-main"><span class="station-route-dest">'+
-        esc(t.to(displayStopName(line.destTc||line.dest,line.destEn)))+"</span>"+
+        esc(t.to(displayStopName(line.destTc||line.dest,line.destEn))+originNote)+"</span>"+
         '<span class="station-route-stop">'+esc(isJa()?displayStopName(line.stopNameTc||line.stopName,line.stopNameEn||""):(isEn()?line.stopNameEn||displayStopName(line.stopNameTc||line.stopName,""):line.stopName))+"</span>"+
         (svcSummaryText(line)?'<span class="station-route-svc">'+esc(svcSummaryText(line))+"</span>":"")+
         "</span>"+
         etaHtml+"</button>"+
-        favStarHtml(hkRouteFavItem(line.operator,line.route,line.stopNameTc||line.stopName||"",line.destTc||line.dest||""))+"</div>";
+        favStarHtml(hkRouteFavItem(line.operator,line.route,line.stopNameTc||line.stopName||"",line.destTc||line.dest||"",null,
+          originNote?{bound:"",serviceType:line.serviceType||"",routeId:"",routeSeq:"",
+            origTc:line.origTc||"",origEn:line.origEn||"",
+            destTc:line.destTc||line.dest||"",destEn:line.destEn||""}:null))+"</div>";
     }).join("");
     return '<section class="station-group"><div class="platform-head"><h2>'+
       esc(operatorLabelOf(group.operator))+'</h2><span class="head-note">'+
@@ -8013,8 +8199,10 @@ function applyGroupsToLines(lines,result){
   var pairs=[];
   lines.forEach(function(line,li){
     groups.forEach(function(g,gi){
-      pairs.push({li:li,gi:gi,
-        score:destScore(g.destTc||g.dest,line.destTc||line.dest)});
+      var score=destScore(g.destTc||g.dest,line.destTc||line.dest);
+      if(line.origTc&&g.origTc)
+        score+=destScore(g.origTc,line.origTc)>=2?50:-20;
+      pairs.push({li:li,gi:gi,score:score});
     });
   });
   pairs.sort(function(a,b){return b.score-a.score;});
@@ -8031,12 +8219,38 @@ function applyGroupsToLines(lines,result){
       line.dest=g.destTc||g.dest;
       line.destTc=g.destTc||g.dest;
       if(g.destEn)line.destEn=g.destEn;
+      if(g.origTc){line.origTc=g.origTc;line.origEn=g.origEn||line.origEn;}
+      if(g.serviceType)line.serviceType=g.serviceType;
       line.etas=g.etas.map(function(e){return e.eta;});
       line.eta=line.etas[0]||null;
     }else{
       line.eta=null;line.etas=[];
     }
     line.etaState="done";
+  });
+  /* Extra variant groups serving this stop (same destination,
+     different origin — e.g. B1 from 山水樓） become their own rows
+     instead of being merged into the main departure's ETA. */
+  groups.forEach(function(g,gi){
+    if(used[gi]||!g.etas||!g.etas.length||!g.origTc)return;
+    var base=null;
+    lines.forEach(function(line){
+      if(!base&&destScore(g.destTc||g.dest,line.destTc||line.dest)>=2&&
+         destScore(g.origTc,line.origTc||"")<2)base=line;
+    });
+    if(!base)return;
+    var clone={};
+    for(var k in base)clone[k]=base[k];
+    clone.origTc=g.origTc;clone.origEn=g.origEn||"";
+    clone.serviceType=g.serviceType||"";
+    clone.dest=g.destTc||g.dest;clone.destTc=g.destTc||g.dest;
+    if(g.destEn)clone.destEn=g.destEn;
+    clone.etas=g.etas.map(function(e){return e.eta;});
+    clone.eta=clone.etas[0]||null;
+    clone.etaState="done";clone.variantLine=true;
+    lines.push(clone);
+    if(base._stationLines&&base._stationLines.indexOf(clone)<0)
+      base._stationLines.push(clone);
   });
 }
 function fetchRouteLinesEta(operator,route,lines){
@@ -8151,6 +8365,7 @@ function loadStopStationEtas(){
   var seq=++st.seq;
   st.fetching=true;
   var byRoute={},routeKeys=[];
+  st.lines.forEach(function(line){line._stationLines=st.lines;});
   st.lines.forEach(function(line){
     if(!line.eta)line.etaState="checking";
     var key=line.operator+":"+line.route;
@@ -8291,9 +8506,17 @@ function homeNearbyInnerHtml(){
           }else{
             etaHtml='<span class="line-eta none">'+esc(t.noPrediction)+"</span>";
           }
+          var nbDup=item.lines.some(function(other){
+            return other!==line&&other.operator===line.operator&&
+              other.route===line.route&&
+              (other.destTc||other.dest)===(line.destTc||line.dest)&&
+              (other.origTc||"")!==(line.origTc||"");
+          });
+          var nbOrigin=(nbDup||line.variantLine)&&line.origTc
+            ?" · "+t.fromOrigin(displayStopName(line.origTc,line.origEn)):"";
           var inner='<span class="mini-chip" style="background:'+cs.bg+
             ";color:"+cs.fg+'">'+esc(routeLabelOf(line.operator,line.route))+"</span>"+
-            '<span class="line-dest">'+esc(t.to(displayStopName(line.destTc||line.dest,line.destEn)))+"</span>"+etaHtml;
+            '<span class="line-dest">'+esc(t.to(displayStopName(line.destTc||line.dest,line.destEn))+nbOrigin)+"</span>"+etaHtml;
           return stop.kind
             ?'<button type="button" class="nearby-line" data-action="open-station" '+
               'data-kind="'+stop.kind+'" data-id="'+esc(stop.code)+'">'+inner+"</button>"
@@ -9183,7 +9406,8 @@ function routePageHtml(){
     return '<li class="has-fav-star">'+
       (index<stops.length-1?'<span class="rail" aria-hidden="true" style="background:'+lineColor+'"></span>':"")+
       favStarHtml(hkRouteFavItem(target.operator,target.route,stop.nameTc.trim(),
-        (destIndex>index&&rp.destStop)?rp.destStop:(direction.destTc||""),target.operatorLabel))+
+        (destIndex>index&&rp.destStop)?rp.destStop:(direction.destTc||""),target.operatorLabel,
+        variantOfDirection(direction)))+
       '<button type="button" class="stop-btn'+(selected?" selected":"")+'" data-action="pick-boarding" data-index="'+index+
       '" aria-pressed="'+selected+'" aria-label="'+esc(t.pickBoarding(index+1,name))+'">'+
       '<span class="stop-dot" aria-hidden="true" style="border-color:'+lineColor+'">'+
@@ -9201,14 +9425,20 @@ function routePageHtml(){
     '<div class="title-row">'+chipHtml(target.operator,target.route,routeLabel,true)+
     "<div><h1>"+esc(routeLabel)+" "+esc(t.to(destName))+"</h1>"+
     '<p class="title-sub" style="margin:0">'+esc(operatorLabel)+
+    " · "+esc(t.fromOrigin(pick(dirOrigin(direction).tc,dirOrigin(direction).en)))+
+    (direction.serviceType&&direction.serviceType!=="1"
+      ?" · "+esc(t.specialService(direction.serviceType)):"")+
     (isCircular?" · "+esc(t.circular):"")+" · "+esc(t.stopsCount(stops.length))+"</p></div>"+
-    favStarHtml(hkRouteFavItem(target.operator,target.route,"","",target.operatorLabel))+"</div>"+
+    favStarHtml(hkRouteFavItem(target.operator,target.route,"","",target.operatorLabel,
+      variantOfDirection(direction)))+"</div>"+
     '<div class="dir-tabs" data-seg="direction" role="group" aria-label="'+esc(t.directionGroup)+'">'+
-    '<span class="seg-thumb" aria-hidden="true"></span>'+
     directions.map(function(d,i){
-      var dName=pick(d.destTc,d.destEn);
+      var label=dirLabel(d);
+      var dupCount=directions.slice(0,i).filter(function(x){
+        return dirLabel(x)===label;}).length;
+      if(dupCount)label+=" ("+(dupCount+1)+")";
       return '<button type="button" data-action="pick-direction" data-index="'+i+'" aria-pressed="'+(i===rp.dirIndex)+
-        '" aria-label="'+esc(t.directionTo(dName))+'">'+esc(t.to(dName))+"</button>";
+        '" aria-label="'+esc(label)+'">'+esc(label)+"</button>";
     }).join("")+"</div>"+
     '<section class="panel" aria-label="'+esc(t.selectedStopAria)+'">'+
     '<p class="boarding">'+esc(t.boardingStop)+colonText()+'<strong>'+(boardingIndex+1)+". "+esc(boardingStop)+"</strong></p>"+
@@ -12653,7 +12883,7 @@ function loadDetail(rerender){
   });
 }
 
-function initialSelection(statik,stopKeyword,destKeyword){
+function initialSelection(statik,stopKeyword,destKeyword,variant){
   var directions=displayDirections(statik);
   var best={dirIndex:0,boardingIndex:0,destStop:""},bestScore=-1;
   directions.forEach(function(direction,dirIndex){
@@ -12676,6 +12906,19 @@ function initialSelection(statik,stopKeyword,destKeyword){
     /* Prefer a direction you can actually board and ride: not the final
        stop, and with the destination ahead. */
     var score=(boardingIndex<stops.length-1?2:0)+(destKeyword?1:0);
+    /* The exact variant tapped in search wins; otherwise prefer a
+       main direction over a special departure. */
+    if(variant){
+      if(variant.serviceType&&direction.serviceType===variant.serviceType&&
+         (!variant.bound||direction.bound===variant.bound))score+=40;
+      if(variant.routeId&&direction.routeId===variant.routeId)score+=40;
+      if(variant.routeSeq&&String(direction.routeSeq)===String(variant.routeSeq))score+=20;
+      var o=dirOrigin(direction);
+      if(variant.origTc&&destScore(o.tc,variant.origTc)>=2&&
+         destScore(direction.destTc,variant.destTc||"")>=2)score+=30;
+    }else if(!direction.serviceType||direction.serviceType==="1"){
+      score+=5;
+    }
     if(score>bestScore){bestScore=score;best={dirIndex:dirIndex,boardingIndex:boardingIndex,destStop:destStop};}
   });
   return best;
@@ -12711,7 +12954,7 @@ function openRoutePage(target,restoreSel){
         return st.nameTc.trim()===str(restoreSel.destStop);});
       rp.destStop=destOk?str(restoreSel.destStop):"";
     }else{
-      var sel=initialSelection(statik,target.initialStopKeyword||"",target.initialDestKeyword||"");
+      var sel=initialSelection(statik,target.initialStopKeyword||"",target.initialDestKeyword||"",target.initialVariant||null);
       rp.dirIndex=sel.dirIndex;rp.boardingIndex=sel.boardingIndex;rp.destStop=sel.destStop;
     }
     if(state.view.name==="route")render();
@@ -13248,10 +13491,16 @@ document.addEventListener("click",function(event){
   else if(action==="open-station-route"){
     var srOperator=el.getAttribute("data-operator");
     var srRoute=el.getAttribute("data-route");
-    recordRecent(srOperator,srRoute);
+    var srVariant=el.getAttribute("data-variant-orig")
+      ?{bound:"",serviceType:el.getAttribute("data-variant-service-type")||"",
+        routeId:"",routeSeq:"",origTc:el.getAttribute("data-variant-orig"),
+        origEn:"",destTc:el.getAttribute("data-variant-dest")||"",destEn:""}
+      :null;
+    recordRecent(srOperator,srRoute,srVariant);
     openRoutePage({operator:srOperator,operatorLabel:operatorLabelOf(srOperator),
       route:srRoute,routeLabel:routeLabelOf(srOperator,srRoute),
-      initialStopKeyword:el.getAttribute("data-stop")||"",initialDestKeyword:""});
+      initialStopKeyword:el.getAttribute("data-stop")||"",initialDestKeyword:"",
+      initialVariant:srVariant});
   }
   else if(action==="journey-pick-station"){
     var jps=state.journey;
@@ -13288,13 +13537,22 @@ document.addEventListener("click",function(event){
   else if(action==="open-suggestion"){
     var sugOperator=el.getAttribute("data-operator");
     var sugRoute=el.getAttribute("data-route");
-    recordRecent(sugOperator,sugRoute);
+    var sugVariant=null;
+    if(el.getAttribute("data-variant-orig")||el.getAttribute("data-variant-service-type")){
+      sugVariant={bound:el.getAttribute("data-variant-bound")||"",
+        serviceType:el.getAttribute("data-variant-service-type")||"",
+        routeId:el.getAttribute("data-variant-route-id")||"",routeSeq:"",
+        origTc:el.getAttribute("data-variant-orig")||"",origEn:"",
+        destTc:el.getAttribute("data-variant-dest")||"",destEn:""};
+    }
+    recordRecent(sugOperator,sugRoute,sugVariant);
     var stopField=document.getElementById("stop-input");
     if(stopField)state.searchStop=stopField.value.trim();
     state.searchRoute=routeLabelOf(sugOperator,sugRoute);
     openRoutePage({operator:sugOperator,operatorLabel:operatorLabelOf(sugOperator),
       route:sugRoute,routeLabel:routeLabelOf(sugOperator,sugRoute),
-      initialStopKeyword:state.searchStop||"",initialDestKeyword:""});
+      initialStopKeyword:state.searchStop||"",initialDestKeyword:"",
+      initialVariant:sugVariant});
   }
   else if(action==="open-search"){
     var result=(state.searchResults||[])[Number(el.getAttribute("data-index"))];
