@@ -1085,15 +1085,13 @@ main.page-enter-tab-r{animation:pageTabR .28s var(--ease-out) both}
 main.page-enter-tab-l{animation:pageTabL .28s var(--ease-out) both}
 main.page-enter-fade{animation:pageFade .45s var(--ease-out) both}
 main.swap-r .title-row,#map-diagram.swap-r .title-row{
-  animation:contentSwapR .4s var(--spring-soft) both}
+  animation:contentSwapR .32s var(--spring-soft) both}
 main.swap-r .panel,#map-diagram.swap-r .stop-list{
-  animation:contentSwapR .42s var(--spring-soft) .04s both}
-main.swap-r .stop-list{animation:contentSwapR .44s var(--spring-soft) .08s both}
+  animation:contentSwapR .32s var(--spring-soft) both}
 main.swap-l .title-row,#map-diagram.swap-l .title-row{
-  animation:contentSwapL .4s var(--spring-soft) both}
+  animation:contentSwapL .32s var(--spring-soft) both}
 main.swap-l .panel,#map-diagram.swap-l .stop-list{
-  animation:contentSwapL .42s var(--spring-soft) .04s both}
-main.swap-l .stop-list{animation:contentSwapL .44s var(--spring-soft) .08s both}
+  animation:contentSwapL .32s var(--spring-soft) both}
 .grid.move-enter-r{animation:contentSwapR .42s var(--spring-soft) both}
 .grid.move-enter-l{animation:contentSwapL .42s var(--spring-soft) both}
 .grid.fade-enter,#journey-form.swap-enter{animation:fadeUp .4s var(--spring-soft) both}
@@ -1171,15 +1169,15 @@ button.pop-in,.fare-amount.pop-in{display:inline-block;
 .station-enter .platform-block:nth-of-type(n+4),
 .detail-enter .eta-block:nth-of-type(n+4){animation-delay:.18s}
 
-@keyframes pagePush{from{opacity:.35;transform:translateX(1.75rem) scale(.996)}}
-@keyframes pagePop{from{opacity:.35;transform:translateX(-1.5rem) scale(.996)}}
-@keyframes pageTabR{from{opacity:.35;transform:translateX(.5rem)}}
-@keyframes pageTabL{from{opacity:.35;transform:translateX(-.5rem)}}
-@keyframes pageFade{from{opacity:.25;transform:translateY(.5rem)}}
-@keyframes contentSwapR{from{opacity:0;transform:translateX(1rem)}}
-@keyframes contentSwapL{from{opacity:0;transform:translateX(-1rem)}}
-@keyframes fadeUp{from{opacity:0;transform:translateY(.625rem)}}
-@keyframes rowIn{from{opacity:0;transform:translateY(.5rem) scale(.985)}}
+@keyframes pagePush{from{transform:translateX(1rem)}}
+@keyframes pagePop{from{transform:translateX(-.875rem)}}
+@keyframes pageTabR{from{transform:translateX(.375rem)}}
+@keyframes pageTabL{from{transform:translateX(-.375rem)}}
+@keyframes pageFade{from{transform:translateY(.375rem)}}
+@keyframes contentSwapR{from{transform:translateX(.5rem)}}
+@keyframes contentSwapL{from{transform:translateX(-.5rem)}}
+@keyframes fadeUp{from{transform:translateY(.375rem)}}
+@keyframes rowIn{from{transform:translateY(.3125rem)}}
 @keyframes expandRow{
   from{grid-template-rows:0fr;opacity:0;transform:translateY(-.25rem);
     margin-top:0;margin-bottom:0}
@@ -1189,8 +1187,8 @@ button.pop-in,.fare-amount.pop-in{display:inline-block;
 @keyframes rowFlash{from{background-color:color-mix(in srgb,var(--accent) 15%,transparent)}}
 @keyframes popIn{0%{transform:scale(.92)}55%{transform:scale(1.045)}
   100%{transform:scale(1)}}
-@keyframes chipSelect{from{opacity:.42}to{opacity:1}}
-@keyframes chipDeselect{from{opacity:1}to{opacity:.42}}
+@keyframes chipSelect{from{transform:scale(.96)}to{transform:scale(1)}}
+@keyframes chipDeselect{from{transform:scale(1)}to{transform:scale(.98)}}
 @keyframes cardSelect{from{border-color:var(--border);box-shadow:0 0 0 0 transparent}}
 @keyframes cardDeselect{from{border-color:var(--accent);
   box-shadow:0 0 0 2px var(--accent)}}
@@ -1479,10 +1477,10 @@ body.silk-dragging{overflow:hidden}
    opacity instead of a translucent crossfade over the background. */
 main.page-enter-tab-r{animation:pageTabR .34s var(--silk) both}
 main.page-enter-tab-l{animation:pageTabL .34s var(--silk) both}
-@keyframes pageTabR{from{opacity:.92;transform:translateX(.625rem)}to{opacity:1;transform:none}}
-@keyframes pageTabL{from{opacity:.92;transform:translateX(-.625rem)}to{opacity:1;transform:none}}
+@keyframes pageTabR{from{transform:translateX(.5rem)}to{transform:none}}
+@keyframes pageTabL{from{transform:translateX(-.5rem)}to{transform:none}}
 main.swap-r .title-row,main.swap-r .panel,main.swap-r .stop-list,
-main.swap-l .title-row,main.swap-l .panel,main.swap-l .stop-list{animation-duration:.42s;animation-timing-function:var(--silk)}
+main.swap-l .title-row,main.swap-l .panel,main.swap-l .stop-list{animation-duration:.32s;animation-timing-function:var(--silk)}
 @media (prefers-reduced-motion:reduce){
   .silk-bubble,.dir-tabs .seg-thumb{transition:none}
   main.page-enter-tab-r,main.page-enter-tab-l{animation:none}}
@@ -2801,7 +2799,7 @@ function loadColorPref(){
   return COLOR_OPTIONS.indexOf(v)>0?v:"default";
 }
 var ROUTES_UPDATED_KEY="hkbus.routesUpdated.v1";
-var APP_VERSION="3.36";
+var APP_VERSION="3.37";
 function loadRoutesUpdated(){
   var v=lsGet(ROUTES_UPDATED_KEY);
   return (v&&v.at)?v:null;
