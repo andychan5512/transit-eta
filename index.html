@@ -1343,6 +1343,11 @@ body:has(.svc-sheet) .eta-bar,body:has(.onboard-sheet) .eta-bar{display:none!imp
 .svc-sheet-head button,.onboard-head button{cursor:pointer}
 .svc-sheet-body,.onboard-body{touch-action:pan-y}
 .sheet-dragging{transition:none!important;animation:none!important}
+/* 3.44 sheet owns gesture: background page must not scroll/bounce */
+html.sheet-open,html.sheet-open body{overflow:hidden!important;overscroll-behavior:none!important}
+html.sheet-open #app{overflow:hidden!important;overscroll-behavior:none!important}
+.svc-sheet,.onboard-sheet,.svc-sheet-backdrop,.onboard-backdrop{overscroll-behavior:contain}
+.svc-sheet-backdrop,.onboard-backdrop{touch-action:none}
 .sheet-settling{transition:transform .34s cubic-bezier(.22,1.15,.36,1)!important;animation:none!important}
 .onboard-head h2{line-height:1.3;padding-top:.125rem}
 .onboard-body{padding-bottom:1rem}
@@ -2863,7 +2868,7 @@ function loadColorPref(){
   return COLOR_OPTIONS.indexOf(v)>0?v:"default";
 }
 var ROUTES_UPDATED_KEY="hkbus.routesUpdated.v1";
-var APP_VERSION="3.43";
+var APP_VERSION="3.44";
 function loadRoutesUpdated(){
   var v=lsGet(ROUTES_UPDATED_KEY);
   return (v&&v.at)?v:null;
@@ -13162,6 +13167,36 @@ function scheduleRender(){
     render();
   });
 }
+var sheetScrollPin=null;
+function syncSheetScrollLock(){
+  var open=!!(state.svcSheet||state.onboarding||
+    document.querySelector(".svc-sheet,.onboard-sheet"));
+  var root=document.documentElement;
+  if(open&&!root.classList.contains("sheet-open")){
+    var app=appEl();
+    sheetScrollPin={app:app?app.scrollTop:0,win:window.scrollY||0};
+    if(typeof resetRubberBounce==="function")resetRubberBounce();
+    root.classList.add("sheet-open");
+    if(app)app.scrollTop=sheetScrollPin.app;
+    if(sheetScrollPin.win)window.scrollTo(0,sheetScrollPin.win);
+  }else if(!open&&root.classList.contains("sheet-open")){
+    root.classList.remove("sheet-open");
+    var app2=appEl();
+    if(sheetScrollPin){
+      if(app2)app2.scrollTop=sheetScrollPin.app;
+      if(sheetScrollPin.win)window.scrollTo(0,sheetScrollPin.win);
+      sheetScrollPin=null;
+    }
+  }else if(open){
+    /* Re-pin: a refresh/render must never drift the page behind. */
+    var app3=appEl();
+    if(sheetScrollPin){
+      if(app3&&app3.scrollTop!==sheetScrollPin.app)app3.scrollTop=sheetScrollPin.app;
+      if(sheetScrollPin.win&&(window.scrollY||0)!==sheetScrollPin.win)
+        window.scrollTo(0,sheetScrollPin.win);
+    }
+  }
+}
 function render(){
   /* 3.41: an ETA auto-refresh landing mid direction-switch must
      not re-render over the switch frame; defer it briefly. */
@@ -13178,6 +13213,7 @@ function render(){
   if(typeof favDragState!=="undefined"&&favDragState&&
      state.view.name==="favourites")return;
   scheduleSaveUIState();
+  syncSheetScrollLock();
   if(typeof glassTab!=="undefined"&&glassTab.pressing){
     glassTab.renderDeferred=true;
     return;
@@ -13284,6 +13320,7 @@ function render(){
     });
   ensureTabBar();
   syncTabBar();
+  syncSheetScrollLock();
   bindViewEvents();
   if(state.onboarding&&onboardingFocusPending){
     onboardingFocusPending=false;
@@ -13529,7 +13566,10 @@ document.addEventListener("pointerdown",function(event){
     startX:event.clientX,startY:event.clientY,dy:0,active:false,
     lastY:event.clientY,lastT:performance.now(),vy:0,
     backdrop:sheetBackdropFor(sheet)};
+  syncSheetScrollLock();
+  if(typeof resetRubberBounce==="function")resetRubberBounce();
   if(onHandle){
+    event.preventDefault();
     try{sheet.setPointerCapture(event.pointerId);}catch(e){}
   }
 },true);
@@ -13582,6 +13622,19 @@ function sheetDragEnd(event,cancelled){
 }
 document.addEventListener("pointerup",function(e){sheetDragEnd(e,false);},true);
 document.addEventListener("pointercancel",function(e){sheetDragEnd(e,true);},true);
+/* iOS: pointer preventDefault alone does not stop scroll chaining;
+   block the native touch scroll for handle/backdrop/active drag. */
+["touchstart","touchmove"].forEach(function(type){
+  document.addEventListener(type,function(event){
+    var t=event.target;
+    if(sheetDrag&&(sheetDrag.onHandle||sheetDrag.active)){
+      if(event.cancelable)event.preventDefault();return;
+    }
+    if(t&&t.closest&&t.closest(".svc-sheet-grab,.svc-sheet-head,.onboard-head,.svc-sheet-backdrop,.onboard-backdrop")){
+      if(event.cancelable)event.preventDefault();
+    }
+  },{passive:false,capture:true});
+});
 document.addEventListener("click",function(event){
   if(Date.now()<sheetDragSuppressClickUntil&&
      event.target.closest&&event.target.closest(".svc-sheet,.onboard-sheet")){
@@ -15170,7 +15223,8 @@ function rbExcluded(target){
   if(!target||!target.closest)return true;
   if(typeof favDragState!=="undefined"&&favDragState)return true;
   if(typeof glassTab!=="undefined"&&glassTab.pressing)return true;
-  return !!target.closest(".tabbar,.dir-tabs,.fav-drag-handle,.favourite-row.fav-dragging,"+
+  if(typeof sheetDrag!=="undefined"&&sheetDrag)return true;
+  return !!target.closest(".svc-sheet,.onboard-sheet,.svc-sheet-backdrop,.onboard-backdrop,.tabbar,.dir-tabs,.fav-drag-handle,.favourite-row.fav-dragging,"+
     ".maplibregl-map,.journey-map,.exit-map,canvas,input,textarea,select,"+
     "[contenteditable='true'],[data-no-bounce]");
 }
