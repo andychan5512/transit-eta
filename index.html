@@ -1371,6 +1371,58 @@ body:has(.svc-sheet) .eta-bar,body:has(.onboard-sheet) .eta-bar{display:none!imp
 .eta-bar-times .big.is-word{font-size:1rem;line-height:1.3;
   white-space:normal;overflow:visible;text-overflow:clip;
   overflow-wrap:anywhere;text-align:right;max-width:100%}
+
+/* 3.28 direction/variant selector = bottom-bar liquid glass:
+   one floating glass pill container, selected bubble slides/drags.
+   Glass is solid enough that text never shows through (3.26),
+   dark theme stays neutral grey glass, never solid blue. */
+.dir-tabs{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:.25rem;padding:.375rem;margin:0 0 1rem;border-radius:1.75rem;
+  touch-action:pan-y;-webkit-user-select:none;user-select:none;
+  -webkit-tap-highlight-color:transparent;cursor:grab;
+  background:linear-gradient(150deg,rgba(var(--tint-rgb),.26),rgba(255,255,255,.42) 42%,rgba(var(--tint-rgb),.16) 70%,rgba(255,255,255,.48));
+  -webkit-backdrop-filter:blur(16px) saturate(170%);
+  backdrop-filter:blur(16px) saturate(170%);
+  border:1px solid rgba(255,255,255,.60);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.85),0 8px 24px rgba(0,0,0,.10),0 2px 6px rgba(0,0,0,.06)}
+:root[data-theme="dark"] .dir-tabs{
+  background:linear-gradient(150deg,rgba(var(--tint-rgb),.18),rgba(255,255,255,.10) 42%,rgba(255,255,255,.06) 70%,rgba(255,255,255,.13));
+  border-color:rgba(255,255,255,.24);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.40),0 8px 24px rgba(0,0,0,.45)}
+.dir-tabs::before{content:"";position:absolute;inset:1px;border-radius:inherit;pointer-events:none;z-index:0;
+  background:linear-gradient(180deg,rgba(255,255,255,.45),rgba(255,255,255,0) 46%),linear-gradient(115deg,rgba(255,255,255,.22),rgba(255,255,255,0) 38%)}
+:root[data-theme="dark"] .dir-tabs::before{
+  background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,0) 46%),linear-gradient(115deg,rgba(255,255,255,.08),rgba(255,255,255,0) 38%)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .dir-tabs{background:rgba(251,251,253,.96)}
+  :root[data-theme="dark"] .dir-tabs{background:rgba(34,34,36,.96)}}
+.dir-tabs .seg-thumb{display:block;position:absolute;left:0;top:0;z-index:0;border-radius:999px;
+  pointer-events:none;will-change:transform,width,height;
+  transition:transform .34s cubic-bezier(.22,1.18,.36,1),width .34s cubic-bezier(.22,1.18,.36,1),height .34s ease;
+  background:linear-gradient(155deg,rgba(var(--tint-rgb),.42),rgba(255,255,255,.72) 55%,rgba(var(--tint-rgb),.32));
+  border:1px solid rgba(255,255,255,.90);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,1),inset 0 -6px 12px rgba(255,255,255,.25),0 3px 12px rgba(0,0,0,.14)}
+:root[data-theme="dark"] .dir-tabs .seg-thumb{
+  background:linear-gradient(155deg,rgba(var(--tint-rgb),.38),rgba(255,255,255,.24) 55%,rgba(var(--tint-rgb),.28));
+  border-color:rgba(255,255,255,.45);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.65),0 3px 12px rgba(0,0,0,.45)}
+.dir-tabs.dragging{cursor:grabbing}
+.dir-tabs.dragging .seg-thumb{transition:none}
+.dir-tabs button{position:relative;z-index:1;flex:none;min-width:0;min-height:3rem;max-height:3.625rem;
+  padding:.4375rem .625rem;border-radius:999px;text-align:center;
+  background:none;border:0;box-shadow:none;
+  color:color-mix(in srgb,var(--text) 74%,transparent);
+  font-size:.8125rem;font-weight:600;line-height:1.3;overflow:hidden;overflow-wrap:anywhere;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+  transition:color .18s ease,transform .18s ease}
+.dir-tabs button:active{transform:none;opacity:1}
+.dir-tabs button[aria-pressed="true"],.dir-tabs button.drag-over{
+  background:none;border-color:transparent;color:var(--accent);font-weight:700}
+.dir-tabs button:last-of-type:nth-of-type(odd){grid-column:1/-1}
+.dir-tabs .dir-main{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.dir-tabs .dir-sub{display:block;margin-top:.125rem;font-size:.6875rem;font-weight:600;opacity:.75;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (prefers-reduced-motion:reduce){.dir-tabs .seg-thumb{transition:none}}
 </style>
 </head>
 <body>
@@ -2660,7 +2712,7 @@ function loadColorPref(){
   return COLOR_OPTIONS.indexOf(v)>0?v:"default";
 }
 var ROUTES_UPDATED_KEY="hkbus.routesUpdated.v1";
-var APP_VERSION="3.27";
+var APP_VERSION="3.28";
 function loadRoutesUpdated(){
   var v=lsGet(ROUTES_UPDATED_KEY);
   return (v&&v.at)?v:null;
@@ -9544,6 +9596,7 @@ function routePageHtml(){
     favStarHtml(hkRouteFavItem(target.operator,target.route,"","",target.operatorLabel,
       variantOfDirection(direction)))+"</div>"+
     '<div class="dir-tabs" data-seg="direction" role="group" aria-label="'+esc(t.directionGroup)+'">'+
+    '<span class="seg-thumb" aria-hidden="true"></span>'+
     directions.map(function(d,i){
       var label=dirLabel(d);
       var dupCount=directions.slice(0,i).filter(function(x){
@@ -9923,7 +9976,8 @@ function macauRouteHtml(){
     esc(r.c==="Blue"?(L("新福利","Transmac","新福利（トランスマック）")):(L("澳巴","TCM","澳巴（TCM）")))+" · "+
     dirStops.length+(L(" 站"," stops"," 停留所"))+" · "+esc(moFareText(r.r))+"</p></div>"+
     favStarHtml(moRouteFavItem(r.r,0,0))+"</div>"+
-    (r.d.length>1?'<div class="dir-tabs" role="group">'+
+    (r.d.length>1?'<div class="dir-tabs" data-seg="mo-direction" role="group">'+
+      '<span class="seg-thumb" aria-hidden="true"></span>'+
       r.d.map(function(d,i){
         return '<button type="button" data-action="mo-direction" data-index="'+i+
           '" aria-pressed="'+(i===m.dir)+'"><span class="dir-main">'+esc(L("往","To ","→ "))+
@@ -10030,7 +10084,8 @@ function macauLrtHtml(){
   var line=MACAU_LRT_LINES.filter(function(l){return l.id===m.lrtLine;})[0]||MACAU_LRT_LINES[0];
   return "<main>"+headerBarHtml(L("澳門輕軌","Macau LRT","マカオLRT（軽軌）"),false,false,null)+
     '<p class="hint">'+esc(L("星期一至四 06:30–23:15 · 星期五至日／假期 06:30–23:59。冇即時班次資料，顯示班次密度。","Mon–Thu 06:30–23:15 · Fri–Sun/holidays 06:30–23:59. No live feed; headway shown.","月–木 06:30–23:15 · 金–日／祝日 06:30–23:59。リアルタイム情報なし、運行間隔を表示します。"))+"</p>"+
-    '<div class="dir-tabs dir-variants" role="group">'+
+    '<div class="dir-tabs" data-seg="mo-lrt" role="group">'+
+    '<span class="seg-thumb" aria-hidden="true"></span>'+
     MACAU_LRT_LINES.map(function(l){
       return '<button type="button" data-action="mo-lrt-line" data-line="'+l.id+
         '" aria-pressed="'+(l.id===line.id)+'">'+esc(isJa()?jaName(l.tc,l.en):(isEn()?l.en:l.tc))+"</button>";
@@ -12059,8 +12114,74 @@ function captureMotionPrev(app){
   });
   return prev;
 }
+
+/* 3.28 liquid-glass direction bar drag: bubble follows the finger
+   like the bottom tab bar, snaps to nearest segment on release.
+   Tap still slides via syncSegmented FLIP. No haptics. */
+function bindDirGlass(box){
+  if(!box||box.__dirGlassBound)return;
+  box.__dirGlassBound=1;
+  var start=null;
+  box.addEventListener("click",function(e){
+    if(box.__syntheticClick){box.__syntheticClick=0;return;}
+    if(box.__suppressClick){box.__suppressClick=0;
+      e.preventDefault();e.stopPropagation();}
+  },true);
+  box.addEventListener("pointerdown",function(e){
+    var thumb=box.querySelector(".seg-thumb");
+    if(!thumb)return;
+    start={x:e.clientX,y:e.clientY,id:e.pointerId,dragging:false,
+      w:thumb.offsetWidth,h:thumb.offsetHeight};
+  });
+  box.addEventListener("pointermove",function(e){
+    if(!start||e.pointerId!==start.id)return;
+    var dx=e.clientX-start.x,dy=e.clientY-start.y;
+    if(!start.dragging&&Math.abs(dx)<9&&Math.abs(dy)<9)return;
+    if(!start.dragging&&Math.abs(dy)>Math.abs(dx)*1.6){start=null;return;}
+    start.dragging=true;
+    box.classList.add("dragging");
+    var thumb=box.querySelector(".seg-thumb");
+    var br=box.getBoundingClientRect();
+    var x=e.clientX-br.left-start.w/2,y=e.clientY-br.top-start.h/2;
+    x=Math.max(6,Math.min(x,br.width-start.w-6));
+    y=Math.max(6,Math.min(y,br.height-start.h-6));
+    thumb.style.width=start.w+"px";thumb.style.height=start.h+"px";
+    thumb.style.transform="translate3d("+x+"px,"+y+"px,0) scale(1.03)";
+    var near=nearestDirBtn(box,e.clientX,e.clientY);
+    box.querySelectorAll("button").forEach(function(b){
+      b.classList.toggle("drag-over",b===near);});
+  });
+  function end(e){
+    if(!start||e.pointerId!==start.id)return;
+    var wasDrag=start.dragging;start=null;
+    box.classList.remove("dragging");
+    box.querySelectorAll("button.drag-over").forEach(function(b){
+      b.classList.remove("drag-over");});
+    if(!wasDrag)return;
+    box.__suppressClick=1;
+    setTimeout(function(){box.__suppressClick=0;},350);
+    var near=nearestDirBtn(box,e.clientX,e.clientY);
+    var thumb=box.querySelector(".seg-thumb");
+    if(thumb)thumb.style.transform=thumb.style.transform.replace(" scale(1.03)","");
+    if(near&&near.getAttribute("aria-pressed")!=="true"){
+      box.__syntheticClick=1;near.click();}
+    else syncSegmented(null);
+  }
+  box.addEventListener("pointerup",end);
+  box.addEventListener("pointercancel",end);
+}
+function nearestDirBtn(box,cx,cy){
+  var best=null,bd=1e18;
+  box.querySelectorAll("button").forEach(function(b){
+    var r=b.getBoundingClientRect();
+    var d=Math.pow(cx-(r.left+r.width/2),2)+Math.pow(cy-(r.top+r.height/2),2);
+    if(d<bd){bd=d;best=b;}
+  });
+  return best;
+}
 function syncSegmented(prevSeg){
   document.querySelectorAll(".dir-tabs[data-seg]").forEach(function(box){
+    bindDirGlass(box);
     var btns=box.querySelectorAll("button");
     var thumb=box.querySelector(".seg-thumb");
     if(!thumb||!btns.length)return;
@@ -12097,7 +12218,7 @@ function syncSegmented(prevSeg){
     requestAnimationFrame(function(){place(geo);});
     if(prev.index>=0&&prev.index!==activeIdx&&prev.count===btns.length){
       var oldBtn=btns[prev.index];
-      if(oldBtn)oldBtn.style.color="var(--on-accent)";
+      if(oldBtn)oldBtn.style.color="var(--accent)";
       active.style.color="var(--dim)";
       requestAnimationFrame(function(){
         requestAnimationFrame(function(){
