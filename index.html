@@ -1328,11 +1328,18 @@ footer{font-size:.9375rem;color:var(--dim)}
 input.route-input::placeholder,input.stop-input::placeholder{opacity:.9}
 .journey-map:empty::after{content:attr(aria-label);position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--dim);font-size:1rem;padding:1rem;text-align:center}
 
-/* Sheets own the screen: the floating tab/eta bars must never sit
-   over a sheet (stacking contexts inside #app can otherwise let
-   the body-level tab bar win and cover sheet content). */
-body:has(.svc-sheet) .tabbar,body:has(.onboard-sheet) .tabbar,
-body:has(.svc-sheet) .eta-bar,body:has(.onboard-sheet) .eta-bar{display:none!important}
+/* 3.47: bars stay mounted UNDER the sheet backdrop (z 49/50 <
+   backdrop 60/70 < sheet 61/71), dimmed + shifted while the sheet
+   is up, and reveal progressively as it drags down (--sheet-p
+   0=open .. 1=dismissed) instead of flashing in after close.
+   Pointer events off so they can never cover/intercept the sheet. */
+html.sheet-open .tabbar,html.sheet-open .eta-bar{
+  pointer-events:none;
+  opacity:calc(.38 + .62*var(--sheet-p,0));
+  transform:translateX(-50%) translateY(calc((1 - var(--sheet-p,0))*14px));
+  transition:opacity .45s ease,transform .45s cubic-bezier(.32,.72,0,1)!important}
+html.sheet-revealing .tabbar,html.sheet-revealing .eta-bar{
+  transition:none!important}
 /* 3.43 compact sheets + drag-to-dismiss: fit content, never
    top-to-bottom; grabber/header drag follows finger. */
 .onboard-sheet,.svc-sheet{max-height:min(85dvh,calc(100dvh - env(safe-area-inset-top,0px) - 3.5rem));height:fit-content;will-change:transform}
@@ -2869,7 +2876,7 @@ function loadColorPref(){
   return COLOR_OPTIONS.indexOf(v)>0?v:"default";
 }
 var ROUTES_UPDATED_KEY="hkbus.routesUpdated.v1";
-var APP_VERSION="3.46";
+var APP_VERSION="3.47";
 function loadRoutesUpdated(){
   var v=lsGet(ROUTES_UPDATED_KEY);
   return (v&&v.at)?v:null;
@@ -13175,11 +13182,14 @@ function syncSheetScrollLock(){
     var app=appEl();
     sheetScrollPin={app:app?app.scrollTop:0,win:window.scrollY||0};
     if(typeof resetRubberBounce==="function")resetRubberBounce();
+    setSheetReveal(0);
     root.classList.add("sheet-open");
     if(app)app.scrollTop=sheetScrollPin.app;
     if(sheetScrollPin.win)window.scrollTo(0,sheetScrollPin.win);
   }else if(!open&&root.classList.contains("sheet-open")){
     root.classList.remove("sheet-open");
+    root.classList.remove("sheet-revealing");
+    setSheetReveal(0);
     var app2=appEl();
     if(sheetScrollPin){
       if(app2)app2.scrollTop=sheetScrollPin.app;
@@ -13540,6 +13550,10 @@ function openServiceSheet(operator,route){
 
 /* ---- 3.43 sheet drag-to-dismiss (service hours + welcome) ---- */
 var sheetDrag=null,sheetDragSuppressClickUntil=0;
+function setSheetReveal(p){
+  document.documentElement.style.setProperty("--sheet-p",
+    String(Math.min(1,Math.max(0,p))));
+}
 function sheetBackdropFor(sheet){
   var wrap=sheet.closest("#onboard-wrap");
   if(wrap)return wrap.querySelector(".onboard-backdrop");
@@ -13581,6 +13595,7 @@ function sheetRender(d){
   var scale=1-0.015*p;
   d.sheet.style.transform="translateY("+d.cur+"px) scale("+scale+")";
   if(d.backdrop)d.backdrop.style.opacity=String(Math.max(0,1-p*1.05));
+  setSheetReveal(p);
 }
 function sheetFollowLoop(){
   var d=sheetDrag;
@@ -13601,6 +13616,7 @@ document.addEventListener("pointermove",function(event){
     if(dy<8||dy<Math.abs(dx))return;
     if(!d.onHandle&&d.body&&d.body.scrollTop>0){sheetDrag=null;return;}
     d.active=true;
+    document.documentElement.classList.add("sheet-revealing");
     d.cur=0;d.lastFrame=performance.now();
     d.sheet.classList.remove("sheet-settling");
     d.sheet.classList.add("sheet-dragging");
@@ -13625,9 +13641,12 @@ function sheetSpring(sheet,backdrop,fromY,vyPxMs,dismiss){
   var zeta=dismiss?1:0.94;
   var start=performance.now(),last=start,done=false;
   sheet.classList.add("sheet-settling");
+  document.documentElement.classList.add("sheet-revealing");
   function finish(){
     if(done)return;done=true;
-    if(dismiss){sheetDragClose(sheet);return;}
+    document.documentElement.classList.remove("sheet-revealing");
+    if(dismiss){setSheetReveal(1);sheetDragClose(sheet);return;}
+    setSheetReveal(0);
     sheet.classList.remove("sheet-settling");
     sheet.style.transform="";
     if(backdrop){backdrop.style.opacity="";backdrop.style.transition="";}
@@ -13643,6 +13662,7 @@ function sheetSpring(sheet,backdrop,fromY,vyPxMs,dismiss){
     var p=Math.min(1,Math.max(0,y/h));
     sheet.style.transform="translateY("+y+"px) scale("+(1-0.015*p)+")";
     if(backdrop)backdrop.style.opacity=String(Math.max(0,1-p*1.05));
+    setSheetReveal(p);
     var settled=Math.abs(target-y)<0.6&&Math.abs(v)<14;
     if(settled||now-start>900){finish();return;}
     requestAnimationFrame(frame);
