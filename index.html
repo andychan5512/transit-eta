@@ -2725,7 +2725,7 @@ function loadColorPref(){
   return COLOR_OPTIONS.indexOf(v)>0?v:"default";
 }
 var ROUTES_UPDATED_KEY="hkbus.routesUpdated.v1";
-var APP_VERSION="3.29";
+var APP_VERSION="3.30";
 function loadRoutesUpdated(){
   var v=lsGet(ROUTES_UPDATED_KEY);
   return (v&&v.at)?v:null;
@@ -5254,6 +5254,23 @@ function displayStops(direction){
     return stops.slice(0,-1);
   }
   return stops;
+}
+/* Official stop tables list some stops twice in a row (interchange
+   bays, special-departure origin + regular stop: 59X 新屯門中心 x2,
+   屯門公路轉車站 x2). 315 of 3,736 HK directions do this. Show each
+   once; keep original indices so ETA seq and fare sections stay true. */
+function isDupStop(stops,index){
+  return index>0&&stops[index].nameTc.trim()===stops[index-1].nameTc.trim();
+}
+function normalizeBoarding(stops,index){
+  var i=Math.min(index,Math.max(stops.length-1,0));
+  while(isDupStop(stops,i))i--;
+  return i;
+}
+function specialNoteText(){
+  return L("特別班次只喺指定日子同時間開出（多數星期一至五早上繁忙時間），其他時間冇呢班車；共用車站顯示嘅時間包括正班車。撳左上角「!」睇服務時間。",
+    "Special departures run only on set days/times (usually weekday morning peak); none at other times. Times at shared stops include regular departures. Tap ! for service hours.",
+    "特別運行は指定の曜日・時間のみ（多くは平日朝ラッシュ）で、それ以外はありません。共通停留所の時刻には通常便も含まれます。運行情報は「!」をご覧ください。");
 }
 
 function queryOperator(operator,route,stopKeyword,destKeyword){
@@ -9499,7 +9516,7 @@ function routePageHtml(){
   var directions=displayDirections(rp.statik);
   var direction=directions[rp.dirIndex]||directions[0];
   var stops=displayStops(direction);
-  var boardingIndex=Math.min(rp.boardingIndex,Math.max(stops.length-1,0));
+  var boardingIndex=normalizeBoarding(stops,rp.boardingIndex);
   var boardingStop=stops[boardingIndex]?pick(stops[boardingIndex].nameTc,stops[boardingIndex].nameEn):"";
   var destName=pick(direction.destTc,direction.destEn);
   var isCircular=direction.stops.length>2&&
@@ -9511,7 +9528,7 @@ function routePageHtml(){
   var destOptions=[],seenDest={};
   stops.forEach(function(stop,index){
     var nameTc=stop.nameTc.trim();
-    if(index>boardingIndex&&!seenDest[nameTc]){
+    if(index>boardingIndex&&!isDupStop(stops,index)&&!seenDest[nameTc]){
       seenDest[nameTc]=true;
       destOptions.push({nameTc:nameTc,label:pick(stop.nameTc,stop.nameEn),seq:index+1});
     }
@@ -9570,12 +9587,15 @@ function routePageHtml(){
   var etaBar='<div class="eta-bar" role="status" aria-label="'+esc(t.selectedStopAria)+'">'+
     '<div class="eta-bar-inner">'+chipHtml(target.operator,target.route,routeLabel)+
     '<div class="eta-bar-mid"><p class="eta-bar-main" style="margin:0">'+
-    esc((boardingIndex+1)+". "+boardingStop)+"</p>"+
+    esc((stops.slice(0,boardingIndex+1).filter(function(st,i){return !isDupStop(stops,i);}).length)+". "+boardingStop)+"</p>"+
     '<p class="eta-bar-sub" style="margin:0">'+esc(t.to(destDisplay))+
     (fare?" · "+esc(fareText(fare,false)):"")+"</p></div>"+
     '<div class="eta-bar-times">'+barTimes+"</div></div></div>";
 
+  var dispNo=0;
   var stopRows=stops.map(function(stop,index){
+    if(isDupStop(stops,index))return "";
+    dispNo++;
     var name=pick(stop.nameTc,stop.nameEn);
     var selected=index===boardingIndex;
     var rowFare=(destIndex>=0&&index>=destIndex)?null
@@ -9586,10 +9606,10 @@ function routePageHtml(){
         (destIndex>index&&rp.destStop)?rp.destStop:(direction.destTc||""),target.operatorLabel,
         variantOfDirection(direction)))+
       '<button type="button" class="stop-btn'+(selected?" selected":"")+'" data-action="pick-boarding" data-index="'+index+
-      '" aria-pressed="'+selected+'" aria-label="'+esc(t.pickBoarding(index+1,name))+'">'+
+      '" aria-pressed="'+selected+'" aria-label="'+esc(t.pickBoarding(dispNo,name))+'">'+
       '<span class="stop-dot" aria-hidden="true" style="border-color:'+lineColor+'">'+
       (selected?'<i style="background:'+lineColor+'"></i>':"")+"</span>"+
-      '<span class="stop-name-lg">'+(index+1)+". "+esc(name)+"</span>"+
+      '<span class="stop-name-lg">'+dispNo+". "+esc(name)+"</span>"+
       (selected?'<span class="tag boarding-tag">'+esc(t.boardingBadge)+"</span>":"")+
       (index===destIndex?'<span class="tag dest-tag">'+esc(t.alightingBadge)+"</span>":"")+
       (rowFare?'<span class="stop-fare">$'+fareAmount(rowFare).toFixed(1)+"</span>":"")+
@@ -9605,7 +9625,7 @@ function routePageHtml(){
     " · "+esc(t.fromOrigin(pick(dirOrigin(direction).tc,dirOrigin(direction).en)))+
     (direction.serviceType&&direction.serviceType!=="1"
       ?" · "+esc(t.specialService(direction.serviceType)):"")+
-    (isCircular?" · "+esc(t.circular):"")+" · "+esc(t.stopsCount(stops.length))+"</p></div>"+
+    (isCircular?" · "+esc(t.circular):"")+" · "+esc(t.stopsCount(stops.filter(function(st,i){return !isDupStop(stops,i);}).length))+"</p></div>"+
     favStarHtml(hkRouteFavItem(target.operator,target.route,"","",target.operatorLabel,
       variantOfDirection(direction)))+"</div>"+
     '<div class="dir-tabs" data-seg="direction" role="group" aria-label="'+esc(t.directionGroup)+'">'+
@@ -9628,6 +9648,8 @@ function routePageHtml(){
       return '<button type="button" data-action="pick-direction" data-index="'+i+'" aria-pressed="'+(i===rp.dirIndex)+
         '" aria-label="'+esc(label)+'">'+inner+"</button>";
     }).join("")+"</div>"+
+    ((direction.serviceType&&direction.serviceType!=="1")
+      ?'<p class="hint" style="margin:-.5rem 0 1rem">'+esc(specialNoteText())+"</p>":"")+
     '<section class="panel" aria-label="'+esc(t.selectedStopAria)+'">'+
     '<p class="boarding">'+esc(t.boardingStop)+colonText()+'<strong>'+(boardingIndex+1)+". "+esc(boardingStop)+"</strong></p>"+
     '<label class="field" style="padding-top:.5rem"><span>'+esc(t.destinationLabel)+"</span>"+
@@ -12285,6 +12307,15 @@ function applyMotion(app,prev){
   }
   motion.first=false;
   syncSegmented(prev?prev.seg:null);
+  if(pending&&pending.type==="direction"&&main&&!reducedMotion()){
+    var dx=(pending.dir<0?-14:14);
+    main.querySelectorAll(".title-row,.panel,.stop-list,.fare-box").forEach(function(el){
+      if(el.animate)el.animate(
+        [{opacity:.25,transform:"translate3d("+dx+"px,0,0)"},
+         {opacity:1,transform:"translate3d(0,0,0)"}],
+        {duration:300,easing:"cubic-bezier(.22,1,.36,1)"});
+    });
+  }
 
   /* settings checkmark pop when the selection actually changed */
   if(prev&&view==="settings"){
@@ -13254,7 +13285,7 @@ function loadRoutePageEtas(rerender){
   var directions=displayDirections(rp.statik);
   var direction=directions[rp.dirIndex]||directions[0];
   var stops=displayStops(direction);
-  var boardingIndex=Math.min(rp.boardingIndex,Math.max(stops.length-1,0));
+  var boardingIndex=normalizeBoarding(stops,rp.boardingIndex);
   var stop=stops[boardingIndex];
   if(!stop)return Promise.resolve();
   rp.fetching=true;
@@ -13857,6 +13888,8 @@ document.addEventListener("click",function(event){
   }
   else if(action==="pick-direction"){
     var rp=state.routePage;
+    motion.pending={type:"direction",
+      dir:Number(el.getAttribute("data-index"))>=rp.dirIndex?1:-1};
     rp.dirIndex=Number(el.getAttribute("data-index"));
     rp.boardingIndex=0;rp.destStop="";rp.added=false;rp.addError="";rp.groups=null;
     render();loadRoutePageEtas(false);
