@@ -412,9 +412,6 @@ header.bar .svc-info-btn{padding:0}
 .svc-sheet-head{display:flex;align-items:center;gap:.75rem;padding-bottom:.75rem;flex-shrink:0}
 .svc-sheet-head h2{font-size:1.375rem;font-weight:700;letter-spacing:-.015em;margin:0;
   min-width:0;overflow-wrap:anywhere}
-.svc-sheet-close{margin-left:auto;flex-shrink:0;width:2.5rem;height:2.5rem;padding:0;
-  border-radius:999px;font-size:1.125rem;font-weight:700;line-height:1;
-  display:inline-flex;align-items:center;justify-content:center}
 .svc-sheet-body{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
   padding-bottom:.25rem}
 .svc-sheet-body .svc-panel{margin-bottom:.875rem}
@@ -2868,7 +2865,7 @@ function loadColorPref(){
   return COLOR_OPTIONS.indexOf(v)>0?v:"default";
 }
 var ROUTES_UPDATED_KEY="hkbus.routesUpdated.v1";
-var APP_VERSION="3.44";
+var APP_VERSION="3.45";
 function loadRoutesUpdated(){
   var v=lsGet(ROUTES_UPDATED_KEY);
   return (v&&v.at)?v:null;
@@ -7907,8 +7904,7 @@ function onboardingInnerHtml(){
     '<div class="onboard-head"><div style="flex:1;min-width:0">'+
     '<h2 id="onboard-title" tabindex="-1">'+esc(title)+"</h2>"+
     '<p class="onboard-sub">'+esc(sub)+"</p></div>"+
-    '<button type="button" class="pill svc-sheet-close" data-action="close-guide"'+
-    ' aria-label="'+esc(t.guideClose)+'">✕</button></div>'+
+    '</div>'+
     '<div class="onboard-body" id="onboard-body">'+
     '<section class="onboard-sec" aria-label="'+esc(L("地區","Region","地域"))+'"><h3>'+esc(L("地區","Region","地域"))+"</h3>"+
     '<div class="onboard-chips">'+
@@ -9590,8 +9586,7 @@ function svcSheetHtml(){
     '<div class="svc-sheet-grab" aria-hidden="true"></div>'+
     '<div class="svc-sheet-head">'+chipHtml(operator,route,routeLabel)+
     "<h2>"+esc(routeLabel)+" · "+esc(t.svcTitle)+"</h2>"+
-    '<button type="button" class="pill svc-sheet-close" data-action="close-service" aria-label="'+
-    esc(t.svcClose)+'">✕</button></div>'+
+    '</div>'+
     '<div class="svc-sheet-body">'+body+"</div></div>";
 }
 /* One-line summary for station-board rows: today's first/last and
