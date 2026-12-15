@@ -2854,7 +2854,7 @@ function loadColorPref(){
   return COLOR_OPTIONS.indexOf(v)>0?v:"default";
 }
 var ROUTES_UPDATED_KEY="hkbus.routesUpdated.v1";
-var APP_VERSION="3.41";
+var APP_VERSION="3.42";
 function loadRoutesUpdated(){
   var v=lsGet(ROUTES_UPDATED_KEY);
   return (v&&v.at)?v:null;
@@ -4563,11 +4563,12 @@ function loadOneFavouriteEta(item){
   }
   return Promise.resolve("");
 }
-var favEtaLoading=false;
+var favEtaLoading=false,favEtaLoadingAt=0,favEtaGen=0;
 function loadFavouriteEtas(force){
   if(state.view.name!=="favourites"&&!document.querySelector("[data-fav-eta]"))
     return Promise.resolve();
   var list=favList(state.region).slice(0,20);
+  if(favEtaLoading&&Date.now()-favEtaLoadingAt>25000)favEtaLoading=false;
   if(!list.length||favEtaLoading)return Promise.resolve();
   var now=Date.now();
   var jobs=list.filter(function(item){
@@ -4575,7 +4576,8 @@ function loadFavouriteEtas(force){
     return force||!cached||now-cached.at>25000;
   });
   if(!jobs.length)return Promise.resolve();
-  favEtaLoading=true;
+  favEtaLoading=true;favEtaLoadingAt=Date.now();
+  var favGen=++favEtaGen;
   return mapChunked(jobs,3,function(item){
     return loadOneFavouriteEta(item).then(function(text){
       state.favEta[item.key]={text:text||T().noPrediction,at:Date.now()};
@@ -4589,7 +4591,7 @@ function loadFavouriteEtas(force){
           el.textContent=state.favEta[item.key].text;
       });
     });
-  }).then(function(){favEtaLoading=false;});
+  }).then(function(){if(favGen===favEtaGen)favEtaLoading=false;});
 }
 
 
@@ -4744,8 +4746,14 @@ function needsNativeHttp(url){
 }
 function fetchText(url,timeoutMs){
   if(hasNativeHttp())return nativeFetch(url,timeoutMs||30000,true);
-  return fetch(url,{cache:"no-store"}).then(function(r){
-    if(!r.ok)throw new Error("HTTP "+r.status);return r.text();});
+  var ctrl=("AbortController" in window)?new AbortController():null;
+  var timer=ctrl?setTimeout(function(){ctrl.abort();},timeoutMs||30000):null;
+  var opts={cache:"no-store"};
+  if(ctrl)opts.signal=ctrl.signal;
+  return fetch(url,opts).then(function(r){
+    if(timer)clearTimeout(timer);
+    if(!r.ok)throw new Error("HTTP "+r.status);return r.text();
+  }).catch(function(e){if(timer)clearTimeout(timer);throw e;});
 }
 function fetchOnce(url,options,timeoutMs){
   /* All GMB requests (route list, route-stop, ETA) go through the
@@ -13599,8 +13607,11 @@ window.addEventListener("popstate",function(event){
 });
 
 /* ---------- data loading ---------- */
+var boardFetchGen=0,boardFetchAt=0;
 function loadBoard(){
-  if(state.boardFetching)return Promise.resolve();
+  if(state.boardFetching&&Date.now()-boardFetchAt<=25000)
+    return Promise.resolve();
+  var boardGen=++boardFetchGen;boardFetchAt=Date.now();
   state.boardFetching=true;
   if(state.view.name==="home")scheduleRender();
   var jobs=state.favourites.map(function(fav){
@@ -13633,10 +13644,14 @@ function loadBoard(){
       state.board[fav.id]={loading:false,groups:[],statusNote:"",
         error:T().operatorCheckError(operatorLabelOf(fav.operator,fav.operatorLabel))};
     }).then(function(){
+      /* Updated advances as each favourite lands, not only when the
+         slowest job finishes (that left it 105s stale). */
+      if(boardGen===boardFetchGen)state.boardUpdatedAt=Date.now();
       if(state.view.name==="home")scheduleRender();
     });
   });
   return Promise.all(jobs).then(function(){
+    if(boardGen!==boardFetchGen)return;
     state.boardFetching=false;
     state.boardUpdatedAt=Date.now();
     if(state.view.name==="home")scheduleRender();
@@ -13669,8 +13684,9 @@ function loadSearch(){
 
 function loadDetail(rerender){
   var d=state.detail;
-  if(!d||d.inflight)return Promise.resolve();
-  d.inflight=true;
+  if(!d)return Promise.resolve();
+  if(d.inflight&&Date.now()-(d.inflightAt||0)<=25000)return Promise.resolve();
+  d.inflight=true;d.inflightAt=Date.now();
   d.fetching=true;
   if(rerender!==false&&state.view.name==="detail")render();
   var t=d.target;
@@ -13776,6 +13792,9 @@ function openRoutePage(target,restoreSel){
 
 function loadRoutePageEtas(rerender){
   var rp=state.routePage;
+  if(rp&&rp.inflight&&Date.now()-(rp.inflightAt||0)>25000){
+    rp.inflight=null;rp.fetching=false;
+  }
   if(!rp||rp.inflight)return rp&&rp.inflight?rp.inflight:Promise.resolve();
   if(!rp.statik){
     openRoutePage(rp.target,{dirIndex:rp.dirIndex,
@@ -13803,6 +13822,7 @@ function loadRoutePageEtas(rerender){
   var job={direction:direction,dirIndex:rp.dirIndex,stop:stop,destStopName:destDisplay,
     destStopTc:destStopTc,destStopEn:destStopEn,
     boardingIndex:boardingIndex,destIndex:destIdx};
+  rp.inflightAt=Date.now();
   rp.inflight=etaForJobs(rp.statik,[job]).then(function(live){
     rp.fetching=false;rp.updatedAt=Date.now();nowTick=Date.now();
     rp.groups=live.groups;rp.statusNote=live.statusNote;rp.error="";
@@ -13840,7 +13860,13 @@ function refreshCurrentInner(force){
   if(state.view.name==="station")return loadStation(true);
   if(state.view.name==="stop-station")return loadStopStationEtas();
   if(state.view.name==="lrt"||state.view.name==="mtr"||state.view.name==="journey"||
-     state.view.name==="settings")return Promise.resolve();
+     state.view.name==="settings"){
+    /* 3.42: no exceptions — even with no ETA on screen, live data
+       refetches every 20s so returning is already fresh. */
+    var bg=[loadBoard(),loadFavouriteEtas(true)];
+    if(state.homeNearby.items)bg.push(loadHomeNearbyEtas());
+    return Promise.all(bg);
+  }
   var jobs=[loadBoard(),loadFavouriteEtas(true)];
   if(state.homeNearby.items)jobs.push(loadHomeNearbyEtas());
   if(state.searchSubmitted!==null)jobs.push(loadSearch());
@@ -13862,35 +13888,73 @@ function refreshCurrent(force){
    refetches immediately. In-flight refreshes are deduped. */
 var AUTO_REFRESH_MS=20000;
 var lastAutoRefreshAt=Date.now(),autoRefreshInFlight=null,autoRefreshTimer=0;
+var autoRefreshStartedAt=0,autoRefreshGen=0;
 function scheduleAutoRefresh(delay){
   if(autoRefreshTimer)clearTimeout(autoRefreshTimer);
   autoRefreshTimer=setTimeout(function(){
     autoRefreshTimer=0;runAutoRefresh(false);
   },delay==null?AUTO_REFRESH_MS:delay);
 }
+function resetStaleFetchGuards(){
+  state.boardFetching=false;
+  if(typeof favEtaLoading!=="undefined")favEtaLoading=false;
+  state.searchFetching=false;
+  if(state.detail){state.detail.inflight=false;state.detail.fetching=false;}
+  if(state.routePage){state.routePage.inflight=null;state.routePage.fetching=false;}
+}
 function runAutoRefresh(immediate){
   if(document.visibilityState==="hidden"){scheduleAutoRefresh(5000);return Promise.resolve();}
-  if(autoRefreshInFlight)return autoRefreshInFlight;
-  lastAutoRefreshAt=Date.now();
+  if(autoRefreshInFlight){
+    if(Date.now()-autoRefreshStartedAt<=25000)return autoRefreshInFlight;
+    /* A hung job must never kill auto-refresh (105s stale bug):
+       abandon it, clear locks, start a fresh cycle now. */
+    autoRefreshInFlight=null;resetStaleFetchGuards();
+  }
+  var gen=++autoRefreshGen;
+  lastAutoRefreshAt=Date.now();autoRefreshStartedAt=lastAutoRefreshAt;
+  /* Next cycle is scheduled from the START, so a slow fetch can
+     never push the 20s cadence out. */
+  scheduleAutoRefresh(AUTO_REFRESH_MS);
   var p;
   try{p=Promise.resolve(refreshCurrent(true));}
-  catch(e){p=Promise.resolve();}
-  autoRefreshInFlight=p.then(function(){},function(){})
-    .then(function(){
+  catch(e){p=Promise.reject(e);}
+  var timed=new Promise(function(resolve,reject){
+    var done=false;
+    var to=setTimeout(function(){
+      if(!done){done=true;reject(new Error("auto-refresh timeout"));}
+    },18000);
+    p.then(function(v){if(!done){done=true;clearTimeout(to);resolve(v);}},
+           function(e){if(!done){done=true;clearTimeout(to);reject(e);}});
+  });
+  autoRefreshInFlight=timed.then(function(){
+      if(gen!==autoRefreshGen)return;
       autoRefreshInFlight=null;nowTick=Date.now();
+      /* Stamp Updated even when a sheet/keyboard blocks re-render:
+         text-node patch only, no flash, no focus theft. */
+      document.querySelectorAll("[data-updated-at]").forEach(function(el){
+        el.setAttribute("data-updated-at",String(nowTick));
+      });
       if(typeof updateEtaTickDom==="function")updateEtaTickDom();
-      scheduleAutoRefresh(AUTO_REFRESH_MS);
+    },function(){
+      if(gen!==autoRefreshGen)return;
+      autoRefreshInFlight=null;resetStaleFetchGuards();
+      scheduleAutoRefresh(5000); /* failure: retry in 5s, not 20s */
     });
   return autoRefreshInFlight;
 }
 function autoRefreshWatchdog(){
-  if(document.visibilityState==="hidden"||autoRefreshInFlight)return;
-  if(Date.now()-lastAutoRefreshAt>=AUTO_REFRESH_MS+3000)runAutoRefresh(false);
+  if(document.visibilityState==="hidden")return;
+  var now=Date.now();
+  if(autoRefreshInFlight&&now-autoRefreshStartedAt>25000){
+    autoRefreshInFlight=null;resetStaleFetchGuards();runAutoRefresh(true);return;
+  }
+  if(!autoRefreshInFlight&&now-lastAutoRefreshAt>=AUTO_REFRESH_MS+3000)
+    runAutoRefresh(false);
 }
 function autoRefreshOnReturn(){
   nowTick=Date.now();
   if(typeof updateEtaTickDom==="function")updateEtaTickDom();
-  if(Date.now()-lastAutoRefreshAt>=4000)runAutoRefresh(true);
+  if(Date.now()-lastAutoRefreshAt>=4000||!autoRefreshTimer)runAutoRefresh(true);
   else scheduleAutoRefresh(Math.max(1000,AUTO_REFRESH_MS-(Date.now()-lastAutoRefreshAt)));
 }
 scheduleAutoRefresh(AUTO_REFRESH_MS);
